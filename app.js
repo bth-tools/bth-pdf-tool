@@ -56,6 +56,7 @@
     hpClassRow: $("hpClassRow"), hpClassVal: $("hpClassVal"),
     hpStudyRow: $("hpStudyRow"), hpStudyVal: $("hpStudyVal"),
     hpTotalLabel: $("hpTotalLabel"), hpTotalVal: $("hpTotalVal"),
+    hpWeekVal: $("hpWeekVal"), hpWeeks: $("hpWeeks"),
     howToBtn: $("howToBtn"), howToOverlay: $("howToOverlay"),
     howToClose: $("howToClose")
   };
@@ -75,9 +76,14 @@
    * calendar months, where a bare "30" would be ambiguous.
    */
 
+  function reportYear() {
+    // Never pass a partially typed year or a truncated decimal to Date.
+    return /^\d{4}$/.test(el.year.value) && el.year.validity.valid ? el.year.valueAsNumber : NaN;
+  }
+
   function currentPeriod() {
     var m = parseInt(el.month.value, 10);
-    var y = parseInt(el.year.value, 10);
+    var y = reportYear();
     if (isNaN(m) || isNaN(y)) return null;
     return Sched.reportPeriod(y, m);
   }
@@ -119,7 +125,7 @@
    * on the year, so the labels are rewritten whenever the year changes.
    */
   function labelMonths() {
-    var y = parseInt(el.year.value, 10);
+    var y = reportYear();
     Array.prototype.slice.call(el.month.options).forEach(function (o, i) {
       o.textContent = isNaN(y)
         ? Sched.MONTHS[i]
@@ -164,7 +170,11 @@
    */
   function checkDates() {
     var p = currentPeriod();
-    if (!p) { showDateError(null); return true; }
+    if (!p) {
+      showDateError(!el.year.value && !el.year.validity.badInput ? "Pick a month and year." :
+        "Enter a four-digit year from " + el.year.min + " through " + el.year.max + ".");
+      return false;
+    }
     var from = el.startDate.value;
     var until = el.endDate.value;
     // ISO dates sort as plain text, so these comparisons are exact.
@@ -202,7 +212,27 @@
 
   var DAY_OPTIONS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  function addMeetingRow(item) {
+  function clockValue(minutes) {
+    return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
+  }
+
+  function bindDateSummary(details, title, fallback) {
+    var fields = details.querySelectorAll("input");
+    function update() {
+      var from = fields[0].value, until = fields[1].value;
+      function label(iso) {
+        return new Date(iso + "T12:00:00").toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"});
+      }
+      var range = from && from === until ? label(from)
+        : from && until ? label(from) + " – " + label(until)
+        : from ? "From " + label(from) : until ? "Through " + label(until) : fallback;
+      details.querySelector("summary").textContent = title + " · " + range;
+    }
+    details.addEventListener("input", update);
+    update();
+  }
+
+  function addMeetingRow(item, meeting) {
     var list = item.querySelector(".meeting-list");
     var row = document.createElement("div");
     row.className = "meeting-row";
@@ -214,14 +244,48 @@
       '<label class="field-day"><span class="field-caption">Day</span><select class="m-day">' + dayOpts + "</select></label>" +
       '<label class="field-start"><span class="field-caption">Starts</span><input class="m-start" type="time" /></label>' +
       '<label class="field-end"><span class="field-caption">Ends</span><input class="m-end" type="time" /></label>' +
-      '<button class="del" type="button" title="Remove this day">×</button>';
+      '<button class="del" type="button" title="Remove this meeting">×</button>';
     row.querySelector(".del").addEventListener("click", function () {
       row.remove();
-      refreshPlaceholders();
+      if (el.classList.contains(item)) refreshPlaceholders();
     });
-    row.insertAdjacentHTML("beforeend", '<details class="meeting-dates"><summary>Meeting dates (optional)</summary><div class="grid2"><label>Meeting starts<input class="m-from" type="date" /></label><label>Meeting ends<input class="m-until" type="date" /></label></div></details>');
+    row.insertAdjacentHTML("beforeend", '<details class="meeting-dates"><summary></summary>' +
+      '<p class="hint">Set dates here only if this meeting runs for part of the course. Clear both to follow the course dates.</p>' +
+      '<div class="grid2"><label>Meeting starts<input class="m-from" type="date" /></label><label>Meeting ends<input class="m-until" type="date" /></label></div></details>');
+    if (meeting) {
+      row.querySelector(".m-day").value = meeting.day;
+      row.querySelector(".m-start").value = clockValue(meeting.startMin);
+      row.querySelector(".m-end").value = clockValue(meeting.endMin);
+      if (!meeting.usesCourseDates) {
+        row.querySelector(".m-from").value = meeting.startDate;
+        row.querySelector(".m-until").value = meeting.endDate;
+      }
+    }
+    bindDateSummary(row.querySelector(".meeting-dates"), "Meeting dates", "Uses course dates");
     list.appendChild(row);
     return row;
+  }
+
+  function addMeetingEditor(item, meetings) {
+    var editor = document.createElement("div");
+    editor.className = "meetings";
+    editor.innerHTML =
+      '<div class="meeting-list"></div>' +
+      '<button class="add-meeting ghost small" type="button">+ Add another day</button>' +
+      '<p class="meet-hint" hidden>Add this class’s meeting day and time.</p>';
+    item.appendChild(editor);
+    meetings.forEach(function (m) { addMeetingRow(editor, m); });
+    editor.querySelector(".add-meeting").addEventListener("click", function () {
+      addMeetingRow(editor);
+      if (el.classList.contains(editor)) refreshPlaceholders();
+    });
+    return editor;
+  }
+
+  function showMeetings(item, scheduled) {
+    var editor = item.querySelector(".meetings");
+    editor.hidden = !scheduled;
+    if (scheduled && !editor.querySelector(".meeting-row")) addMeetingRow(editor);
   }
 
   function addUnavailableTime(group) {
@@ -246,10 +310,7 @@
       '<p class="class-error unavailable-date-error" role="alert" hidden></p><div class="unavailable-actions">'+
       '<button type="button" class="ghost small add-unavailable-time">+ Add time</button>'+
       '<button type="button" class="ghost small remove-unavailable-group">Remove these days and times</button></div>';
-    row.querySelector(".remove-unavailable-group").addEventListener("click",function(){
-      var error=row.querySelector(".unavailable-date-error").textContent;
-      if(error&&el.status.textContent===error)setStatus("");
-      row.remove();refreshPlaceholders();});
+    row.querySelector(".remove-unavailable-group").addEventListener("click",function(){row.remove();refreshPlaceholders();});
     row.querySelector(".add-unavailable-time").addEventListener("click",function(){addUnavailableTime(row);refreshPlaceholders();});
     addUnavailableTime(row);
     row.addEventListener("input",refreshPlaceholders);row.addEventListener("change",refreshPlaceholders);
@@ -274,16 +335,20 @@
         }
         if(!matches)dateError="Select a weekday that falls within these dates.";
       }
-      var error=row.querySelector(".unavailable-date-error"),previousError=error.textContent;
+      var error=row.querySelector(".unavailable-date-error");
       error.textContent=dateError;error.hidden=!dateError;
-      if(previousError&&el.status.textContent===previousError)setStatus(dateError,dateError?"err":"");
       function dateText(iso){return new Date(iso+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}
       row.querySelector(".unavailable-repeat").textContent=dateError ? "Check the dates below." : from
         ? "Applies only "+dateText(from)+(until&&until!==from?" through "+dateText(until):"")+" on the selected days."
         : "Repeats every week on the selected days.";
       if(!times.length)out.push({day:null,startMin:null,endMin:null});
+      var hasInterval=Array.prototype.some.call(times,function(t){
+        return t.querySelector(".u-start").value && t.querySelector(".u-end").value;
+      });
       times.forEach(function(time){
         var start=Sched.parseTime(time.querySelector(".u-start").value),end=Sched.parseTime(time.querySelector(".u-end").value);
+        // A spare blank row after a completed interval is harmless.
+        if(hasInterval && start==null && end==null && !time.querySelector("input:invalid"))return;
         // Native clocks represent midnight as 00:00; unavailable ends mean day's end.
         if(end===0)end=1440;
         if(!days.length)out.push({day:null,startMin:start,endMin:end});
@@ -297,13 +362,14 @@
     var row=document.createElement("div");row.className="study-slot time-options";
     row.innerHTML='<label>Study day<select class="s-day"><option value="">Day</option>'+DAY_OPTIONS.map(function(d,i){return '<option value="'+i+'">'+d+'</option>';}).join("")+'</select></label>'+
       '<label>Starts<input class="s-start" type="time" /></label>'+
-      '<label>Hours <span class="opt">(optional)</span><input class="s-hours" type="number" min="0.0167" step="any" placeholder="Automatic share" /></label>'+
-      '<button type="button" class="ghost remove-time">Remove</button>';
+      '<label><span>Hours <span class="opt">(optional)</span></span><input class="s-hours" type="number" min="0.016666666666666666" step="any" placeholder="Automatic share" /></label>'+
+      '<button type="button" class="ghost remove-time">Remove</button>'+
+      '<span class="class-error study-hours-error" hidden>Enter at least one minute (0.017 hours) or leave Hours blank.</span>';
     row.querySelector(".remove-time").addEventListener("click",function(){row.remove();refreshPlaceholders();});
     item.querySelector(".study-slots").appendChild(row);
   }
 
-  function addClassRow(code) {
+  function addClassRow(code, imported) {
     var item = document.createElement("div");
     item.className = "class-item";
     var creditOpts = "";
@@ -314,29 +380,34 @@
       '<div class="class-row">' +
         '<label class="field-code"><span class="field-caption">Class code</span><input class="c-code" type="text" placeholder="e.g. ACC 201" autocomplete="off" /></label>' +
         '<label class="field-credits"><span class="field-caption">Credits</span><select class="c-credits">' + creditOpts + "</select></label>" +
-        '<label class="field-start"><span class="field-caption">Start (auto)</span><input class="c-start" type="text" placeholder="auto" inputmode="numeric" /></label>' +
-        '<label class="field-end"><span class="field-caption">End (auto)</span><input class="c-end" type="text" placeholder="auto" inputmode="numeric" /></label>' +
-        '<button class="del" type="button" title="Remove">×</button>' +
+        '<button class="del" type="button" title="Remove class">×</button>' +
       "</div>" +
       '<label class="check meets-line">' +
         '<input class="c-meets" type="checkbox" /> Does this class meet in person or online at scheduled times?' +
       "</label>" +
-      '<div class="meetings" hidden>' +
-        '<div class="meeting-head"><span>Day</span><span>Starts</span><span>Ends</span><span></span></div>' +
-        '<div class="meeting-list"></div>' +
-        '<button class="add-meeting ghost small" type="button">+ Add another day</button>' +
-        '<p class="meet-hint" hidden>Add this class’s meeting day and time.</p>' +
+      '<details class="async-times"><summary>Automatic attendance</summary>' +
+        '<p class="hint">Leave both times blank to use credits. Setting a time replaces that schedule with a block on both Monday and Wednesday. The default block lasts 90 minutes. Times may move around conflicts.</p>' +
+        '<div class="time-options"><label>Starts<input class="c-start" type="time" /></label>' +
+        '<label>Ends<input class="c-end" type="time" /></label>' +
+        '<button class="ghost reset-times" type="button">Use automatic times</button></div></details>';
+    var meetings = imported ? imported.editor : addMeetingEditor(item, []);
+    if (imported) item.appendChild(meetings);
+    meetings.insertAdjacentHTML("beforeend",
         '<div class="remainder" hidden>' +
           '<p class="remainder-note"></p>' +
           '<label class="check remainder-line">' +
             '<input class="c-remainder" type="checkbox" /> Include additional approved class hours' +
           "</label>" +
           '<p class="hint">For online activities counted as class time, such as recorded lectures.</p>' +
-        "</div>" +
-      "</div>";
+        "</div>");
+    item.querySelector(".reset-times").addEventListener("click", function () {
+      item.querySelector(".c-start").value = "";
+      item.querySelector(".c-end").value = "";
+      refreshPlaceholders();
+    });
     item.insertAdjacentHTML("beforeend", '<label class="check meets-line"><input class="c-custom-study" type="checkbox" /> Choose study times</label>'+
       '<div class="custom-study" hidden><p class="hint">Choose a day and start time; the end is calculated. One time gets the full weekly study allowance. '+
-      'With multiple times, leave all Hours blank to divide it evenly. Enter Hours to request a specific duration for a time. '+
+      'Enter Hours for specific durations. Blank rows split the remaining time evenly. If requests exceed attendance, earlier rows get priority. '+
       'If a preferred time cannot fit, study moves to another available opening in the same week.</p><div class="study-slots"></div>'+
       '<button type="button" class="ghost small add-study">+ Add study time</button></div>'+
       '<details class="study-preview"><summary>Scheduled study times</summary><div class="study-preview-content hint"></div></details>');
@@ -348,23 +419,24 @@
     item.querySelector(".add-study").addEventListener("click",function(){addStudySlot(item);refreshPlaceholders();});
     item.insertAdjacentHTML("beforeend", '<details class="course-dates"><summary>Course dates (optional)</summary><p class="hint">Retained when you switch report months. Attendance and study stay within these dates.</p><div class="grid2"><label>Course starts<input class="c-from" type="date" /></label><label>Course ends<input class="c-until" type="date" /></label></div></details>');
     item.querySelector(".c-code").value = code || "";
-    item.querySelector(".c-credits").value = String(Sched.DEFAULT_CREDITS);
+    item.querySelector(".c-credits").value = String(imported ? Number(imported.credits.value) : Sched.DEFAULT_CREDITS);
+    if (imported) {
+      item.querySelector(".c-from").value = imported.from.value;
+      item.querySelector(".c-until").value = imported.until.value;
+    }
+    bindDateSummary(item.querySelector(".course-dates"), "Course dates", "Optional");
     item.querySelector(".class-row .del").addEventListener("click", function () {
       item.remove();
       refreshPlaceholders();
     });
     var meets = item.querySelector(".c-meets");
-    var meetings = item.querySelector(".meetings");
-    meets.addEventListener("change", function () {
+    function updateMode() {
       item.classList.toggle("scheduled", meets.checked);
-      meetings.hidden = !meets.checked;
-      if (meets.checked && !item.querySelector(".meeting-row")) addMeetingRow(item);
-      refreshPlaceholders();
-    });
-    item.querySelector(".add-meeting").addEventListener("click", function () {
-      addMeetingRow(item);
-      refreshPlaceholders();
-    });
+      showMeetings(item, meets.checked);
+    }
+    meets.checked = !!imported && imported.mode.value === "scheduled";
+    updateMode();
+    meets.addEventListener("change", updateMode);
     item.addEventListener("input", refreshPlaceholders);
     item.addEventListener("change", refreshPlaceholders);
     el.classList.appendChild(item);
@@ -404,6 +476,7 @@
           var day = mr.querySelector(".m-day").value;
           var s = Sched.parseTime(mr.querySelector(".m-start").value);
           var e = Sched.parseTime(mr.querySelector(".m-end").value);
+          if (e === 0 && s > 0) e = 1440;
           if (day !== "" && s != null && e != null) {
             meetings.push({ day: parseInt(day, 10), startMin: s, endMin: e, startDate: mr.querySelector(".m-from").value, endDate: mr.querySelector(".m-until").value });
           } else if (day !== "" || s != null || e != null) {
@@ -421,6 +494,7 @@
       } else {
         var startMin = Sched.parseTime(item.querySelector(".c-start").value);
         var endMin = Sched.parseTime(item.querySelector(".c-end").value);
+        if (endMin === 0) endMin = 1440;
         out.push({
           code: code,
           credits: credits,
@@ -434,8 +508,13 @@
       cl.customStudy=item.querySelector(".c-custom-study").checked;
       cl.studySlots=Array.prototype.map.call(item.querySelectorAll(".study-slot"),function(row){
         var day=row.querySelector(".s-day").value;
-        var hours=Number(row.querySelector(".s-hours").value);
-        return {day:day===""?null:Number(day),startMin:Sched.parseTime(row.querySelector(".s-start").value),minutes:hours>0?Math.round(hours*60):null};
+        var input=row.querySelector(".s-hours");
+        var minutes=input.value==="" ? null : Math.round(input.valueAsNumber*60);
+        var invalidHours=!input.validity.valid || (minutes!=null && !Number.isSafeInteger(minutes));
+        input.setAttribute("aria-invalid", String(invalidHours && cl.customStudy));
+        row.querySelector(".study-hours-error").hidden=!invalidHours || !cl.customStudy;
+        return {day:day===""?null:Number(day),startMin:Sched.parseTime(row.querySelector(".s-start").value),
+          minutes:minutes,invalidHours:invalidHours};
       });
     });
     return out;
@@ -452,7 +531,7 @@
       dayStartMin: dayStartMin,
       blockMinutes: BLOCK_MINUTES,
       month: parseInt(el.month.value, 10),
-      year: parseInt(el.year.value, 10),
+      year: reportYear(),
       startDate: el.startDate.value || null,
       endDate: el.endDate.value || null
     };
@@ -471,6 +550,7 @@
   }
 
   function refreshPlaceholders() {
+    markEdited();
     var cfg = buildConfig();
     var tmpl = Sched.buildWeekTemplate(cfg);
     if (tmpl.error) {
@@ -491,15 +571,21 @@
     var ci = 0; // index into cfg.classes (rows with a code)
     items.forEach(function (item) {
       var code = item.querySelector(".c-code").value.trim();
-      if (!code) return;
+      var summary = item.querySelector(".async-times summary");
+      summary.textContent = "Automatic attendance";
+      if (!code) {
+        showRemainderOffer(item, null);
+        return;
+      }
       var idx = ci++;
       showRemainderOffer(item, tmpl.classInfo[idx]);
       var ph = tmpl.asyncPlaceholders[idx];
-      item.querySelector(".c-start").placeholder="auto";
-      item.querySelector(".c-end").placeholder="auto";
+      var custom = cfg.classes[idx].startMin != null || cfg.classes[idx].endMin != null;
+      if (custom) summary.textContent = "Custom attendance";
       if (!ph) return; // scheduled class or no available attendance slot
-      item.querySelector(".c-start").placeholder = Sched.formatTime(ph.startMin);
-      item.querySelector(".c-end").placeholder = Sched.formatTime(ph.endMin);
+      summary.textContent +=
+        " · First block " + Sched.formatTime(ph.startMin) + "–" + Sched.formatTime(ph.endMin) +
+        " · " + Sched.formatTotal(tmpl.classInfo[idx].attendanceMin) + " hrs/week";
     });
     renderHoursPanel(cfg, tmpl);
   }
@@ -515,14 +601,13 @@
   function showRemainderOffer(item, info) {
     var box = item.querySelector(".remainder");
     if (!box) return;
-    var offer = !!info && info.scheduled && info.shortfallMin > 0;
+    var offer = !!info && info.scheduled && info.meetingMin > 0 && info.shortfallMin > 0;
     box.hidden = !offer;
     if (!offer) return;
     box.querySelector(".remainder-note").textContent =
-      "This class meets " + Sched.formatTotal(info.meetingMin) + " of its " +
-      info.credits + (info.credits === 1 ? " credit hour. " : " credit hours. ") +
-      "Adds " + Sched.formatTotal(info.shortfallMin) + " hours per week to reach " +
-      info.credits + " class hours (before holiday adjustments).";
+      "Scheduled meetings total " + Sched.formatTotal(info.meetingMin) + " hrs/week. " +
+      "Select the option below to add " + Sched.formatTotal(info.shortfallMin) +
+      " hrs/week before holiday adjustments.";
   }
 
   /* ========================== THE HOURS SUMMARY =============================
@@ -531,10 +616,35 @@
    * With no forms ticked it greys out and previews what all of them would
    * document. It is informational only — required hours vary by situation.
    */
+  // Include empty weeks in the report and count study just once, even with
+  // both study forms selected. Use local calendar dates across DST changes.
+  function renderWeeks(period, rows) {
+    el.hpWeeks.replaceChildren();
+    el.hpWeeks.parentElement.hidden = !period || !rows;
+    if (!period || !rows) return;
+    function label(d) { return (d.getMonth() + 1) + "/" + d.getDate(); }
+    var start = new Date(period.start);
+    while (start <= period.end) {
+      var end = new Date(start);
+      end.setDate(end.getDate() + 6);
+      var minutes = rows.reduce(function (sum, row) {
+        return sum + (row.dateObj >= start && row.dateObj <= end ? Math.round(row.hours * 60) : 0);
+      }, 0);
+      var line = document.createElement("div");
+      line.className = "hours-line";
+      var value = document.createElement("span");
+      value.className = "hp-val";
+      value.textContent = Sched.formatTotal(minutes) + " hrs";
+      line.append(label(start) + "–" + label(end), value);
+      el.hpWeeks.appendChild(line);
+      start.setDate(start.getDate() + 7);
+    }
+  }
+
   function renderHoursPanel(cfg, tmpl) {
     if (!cfg) cfg = buildConfig();
     if (tmpl === undefined) tmpl = Sched.buildWeekTemplate(cfg);
-    var dated = tmpl && !tmpl.error ? Sched.compute(cfg) : null;
+    var dated = tmpl && !tmpl.error && Number.isInteger(cfg.year) ? Sched.compute(cfg) : null;
     var broken = !dated || dated.error;
     var notices=dated&&!dated.error ? (dated.warnings || []).slice() : [];
     if(dated&&!dated.error)(dated.shortfalls || []).forEach(function(s){
@@ -595,6 +705,10 @@
     el.hpClassVal.textContent = broken ? "—" : Sched.formatTotal(classMin) + " hrs/period";
     el.hpStudyVal.textContent = broken ? "—" : Sched.formatTotal(studyMin) + " hrs/period";
     el.hpTotalVal.textContent = broken ? "—" : Sched.formatTotal(totalMin) + " hrs/period";
+    var typical = broken ? 0 : (showClass ? tmpl.classWeekMin : 0) + (showStudy ? tmpl.studyWeekMin : 0);
+    el.hpWeekVal.textContent = broken ? "—" : Sched.formatTotal(typical) + " hrs/week";
+    renderWeeks(period, broken || !cfg.classes.length ? null :
+      (showClass ? dated.attendanceRows : []).concat(showStudy ? dated.studyRows : []));
     el.hpTotalLabel.textContent = anyForm ? "Total documented" : "Total they would document";
     el.hpNote.hidden = anyForm;
     el.hoursPanel.classList.toggle("preview", !anyForm);
@@ -636,6 +750,20 @@
     el.status.className = "status" + (kind ? " " + kind : "");
   }
 
+  var editRevision = 0;
+  function markEdited() {
+    editRevision++;
+    if (!el.generate.disabled && el.status.textContent) setStatus("");
+  }
+
+  function showInstitutionPrint() {
+    var entered = el.institution.value.trim();
+    var printed = Fill.printableInstitution(entered);
+    var note = $("institutionPrint");
+    note.hidden = printed === entered;
+    note.textContent = note.hidden ? "" : "With the PDF font, the institution will appear as “" + printed + "”.";
+  }
+
   /*
    * A month too big for one copy of a form continues into a second file.
    * pdffill.js does the cutting (it is the one that knows each form's row
@@ -663,10 +791,17 @@
     var cfg = buildConfig();
     if (!cfg.classes.length) { setStatus("Add at least one class.", "err"); return; }
     if (!cfg.name) { setStatus("Enter the student name first.", "err"); return; }
-    if (isNaN(cfg.month) || isNaN(cfg.year)) { setStatus("Pick a month and year.", "err"); return; }
     if (!checkDates()) { setStatus(el.dateError.textContent, "err"); return; }
+    var invalidStudy=cfg.classes.find(function(c) {
+      return c.customStudy && c.studySlots.some(function(slot){return slot.invalidHours;});
+    });
+    if (invalidStudy && (el.form819.checked || el.form817.checked)) {
+      setStatus(invalidStudy.code + ": correct the highlighted study Hours or clear them for an automatic share.", "err");
+      return;
+    }
     var unavailableDateError=$("unavailableList").querySelector(".unavailable-date-error:not([hidden])");
     if(unavailableDateError){setStatus(unavailableDateError.textContent,"err");return;}
+    var generatedRevision = editRevision;
     el.generate.disabled = true;
     setStatus("Generating…");
     try {
@@ -719,6 +854,11 @@
       jobs.forEach(function (job, i) {
         setTimeout(function () { download(job.bytes, job.filename); }, i * 350);
       });
+
+      if (generatedRevision !== editRevision) {
+        setStatus("You made changes while the PDFs were being prepared. Generate again to include those changes.", "warn");
+        return;
+      }
 
       var schedulingNote = (res.shortfalls.length || res.warnings.length)
         ? " Review the scheduling notices above; the PDFs contain the hours that could be recorded." : "";
@@ -800,7 +940,7 @@
       var file=fileInput.files[0];if(!file)return;
       review.replaceChildren();review.hidden=true;fileInput.disabled=true;
       try {
-        var reader=await import("./import-reader.mjs?v=7.1.4");
+        var reader=await import("./import-reader.mjs?v=7.3.7");
         var result=await reader.readSchedule(file,function(message){status.textContent=message;});
         if(!result.courses.length)throw new Error("No supported course entries were found. Try the STAR print view, or enter your classes manually.");
         status.textContent="Found "+result.courses.length+" courses across "+result.pages+" pages."+(result.ocr?" Scanned text was recognized: check every field against the original.":" Review before using this information.");
@@ -809,6 +949,12 @@
         var info=document.createElement("div");info.className="grid2";review.appendChild(info);
         var name=field(info,"Student name",result.name || el.name.value);
         var institution=field(info,"Institution",result.institution || el.institution.value);
+        if(result.institutions.length>1){
+          var campusNote=document.createElement("p");
+          campusNote.className="hint";
+          campusNote.textContent="STAR lists "+result.institutions.length+" schools. Check which names should appear on all forms and edit the Institution field above if needed.";
+          review.appendChild(campusNote);
+        }
         var entries=result.courses.map(function(c){
           var box=document.createElement("div");box.className="import-course";review.appendChild(box);
           var grid=document.createElement("div");grid.className="grid2";box.appendChild(grid);
@@ -818,11 +964,13 @@
           var mode=document.createElement("select");
           [["async","Async — no scheduled meetings"],["scheduled","Meets at scheduled times"]].forEach(function(pair){var o=document.createElement("option");o.value=pair[0];o.textContent=pair[1];mode.appendChild(o);});
           mode.value=c.mode;label.appendChild(mode);box.appendChild(label);
-          var meeting=document.createElement("p");meeting.className="hint";
-          meeting.textContent=c.meetings.length?c.meetings.map(function(m){return DAY_OPTIONS[m.day]+" "+Sched.formatTime(m.startMin)+"–"+Sched.formatTime(m.endMin)+" · "+m.startDate+" through "+m.endDate;}).join("; "):"No fixed meeting times were found.";box.appendChild(meeting);
+          var editor=addMeetingEditor(box,c.meetings);
+          function updateMode(){showMeetings(box,mode.value==="scheduled");}
+          mode.addEventListener("change",updateMode);
+          updateMode();
           c.notes.forEach(function(note){var n=document.createElement("p");n.className="class-error";n.textContent=note;box.appendChild(n);});
           var details=document.createElement("details"),summary=document.createElement("summary"),text=document.createElement("pre");summary.textContent="Extracted source text";text.textContent=c.source;details.append(summary,text);box.appendChild(details);
-          return {course:c,code:code,credits:credits,from:from,until:until,mode:mode};
+          return {editor:editor,code:code,credits:credits,from:from,until:until,mode:mode};
         });
         var check=document.createElement("label");check.className="check import-confirm";var confirmed=document.createElement("input");confirmed.type="checkbox";check.append(confirmed,document.createTextNode("I checked the extracted information against my schedule."));review.appendChild(check);
         var apply=document.createElement("button");apply.type="button";apply.className="primary";apply.textContent="Use these classes";review.appendChild(apply);
@@ -834,18 +982,16 @@
             if(e.from.value&&e.until.value&&e.from.value>e.until.value)error="A course start date is after its end date.";});
           if(error){issue.textContent=error;issue.hidden=false;return;}
           el.classList.replaceChildren();el.name.value=name.value.trim();el.institution.value=institution.value.trim();
-          entries.forEach(function(e){var item=addClassRow(e.code.value.trim());item.querySelector(".c-credits").value=e.credits.value;
-            item.querySelector(".c-from").value=e.from.value;item.querySelector(".c-until").value=e.until.value;
-            if(e.mode.value==="scheduled"){
-              item.querySelector(".c-meets").checked=true;item.classList.add("scheduled");item.querySelector(".meetings").hidden=false;
-              e.course.meetings.forEach(function(m){var row=addMeetingRow(item);row.querySelector(".m-day").value=m.day;
-                function time(n){return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
-                row.querySelector(".m-start").value=time(m.startMin);row.querySelector(".m-end").value=time(m.endMin);
-                row.querySelector(".m-from").value=m.startDate;row.querySelector(".m-until").value=m.endDate;});
-              if(!e.course.meetings.length)addMeetingRow(item);
-            }
-          });
-          refreshPlaceholders();review.hidden=true;status.textContent="Imported "+entries.length+" courses. Review the class fields and hours below, then generate your selected forms. Additional approved hours remain off.";
+          showInstitutionPrint();
+          entries.forEach(function(e){addClassRow(e.code.value.trim(),e);});
+          refreshPlaceholders();
+          review.hidden=true;
+          review.replaceChildren();
+          fileInput.value="";
+          status.textContent="Imported "+entries.length+" "+(entries.length===1?"course":"courses")+". Edit the student and classes below. Additional approved hours are off. ";
+          var jump=document.createElement("a");
+          jump.href="#classList";jump.textContent="Edit classes";
+          status.appendChild(jump);
         });
         review.hidden=false;
       }catch(error){status.textContent="Import could not finish: "+error.message+" Your existing entries have not changed.";}
@@ -880,8 +1026,13 @@
       n.addEventListener("change", function () { checkDates(); refreshPlaceholders(); });
       n.addEventListener("input", function () { checkDates(); refreshPlaceholders(); });
     });
+    [el.name, el.institution].forEach(function (n) {
+      n.addEventListener("input", markEdited);
+    });
+    el.institution.addEventListener("input", showInstitutionPrint);
+    showInstitutionPrint();
     [el.form816, el.form819, el.form817].forEach(function (n) {
-      n.addEventListener("change", function () { renderHoursPanel(); });
+      n.addEventListener("change", function () { markEdited(); renderHoursPanel(); });
     });
     el.generate.addEventListener("click", generate);
     setupHowTo();

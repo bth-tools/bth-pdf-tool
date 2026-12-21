@@ -1,5 +1,18 @@
 # Release notes
 
+## v7.3.7 — December 21, 2026
+
+You can correct a STAR schedule after importing it, list more than one school
+on the same forms and compare a typical week with the total for your report
+dates. If you ask for two study hours on Thursday and leave Tuesday blank,
+the tool sets aside Thursday's time before it divides up the remaining hours.
+
+All four test suites passed. Browser tests covered 2,785 actions, including
+repeating an import and editing during a download. A separate check covered
+41 generated PDFs.
+
+[Read the 23 changes and testing report](docs/v7.3.7.md)
+
 ## v7.1.4 — October 5, 2026
 
 One time-entry improvement: **Classes → Choose study times → Starts** now uses

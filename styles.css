@@ -113,37 +113,38 @@ input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 0; 
 .auto-scheduling summary { color: var(--brand); cursor: pointer; font-size: 0.85rem; width: fit-content; }
 .auto-scheduling summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .day-start { display: flex; align-items: flex-end; gap: 12px; margin: 10px 0 14px; flex-wrap: wrap; }
-.day-start label { max-width: 160px; }
+.day-start label { max-width: 210px; }
 
-.class-head, .class-row {
+.class-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px 90px 90px 36px;
+  grid-template-columns: minmax(0, 1fr) 84px 36px;
   gap: 8px;
-  align-items: center;
+  align-items: end;
 }
-.class-head { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; padding: 0 2px; }
 .class-item { margin-bottom: 12px; }
+.class-item + .class-item { border-top: 1px solid var(--line); padding-top: 12px; }
 .class-item .class-row { margin-bottom: 0; }
 .class-row .c-credits { padding-left: 8px; padding-right: 4px; }
 
 /* "Does this class meet at set times?" toggle + meetings editor */
 .meets-line { margin: 6px 2px 0; font-size: 0.85rem; color: var(--muted); }
 .class-row > label, .meeting-row > label { min-width: 0; font-size: inherit; }
-.field-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.class-item.scheduled .class-row > .field-start,
-.class-item.scheduled .class-row > .field-end { visibility: hidden; }
+.field-caption { font-size: 0.82rem; }
+.class-item.scheduled .async-times, .hours-line[hidden] { display: none; }
+.async-times, .week-details { margin-top: 8px; font-size: .85rem; }
+.async-times summary, .week-details summary, #importStatus a { color: var(--brand); cursor: pointer; }
+.async-times .reset-times { margin: 0; }
 .meetings {
   margin: 8px 0 2px 10px;
   padding: 10px 12px 4px;
   border-left: 3px solid var(--line);
 }
-.meeting-head, .meeting-row {
+.meeting-row {
   display: grid;
-  grid-template-columns: 108px 118px 118px 36px;
+  grid-template-columns: minmax(80px, 110px) repeat(2, minmax(0, 170px)) 36px;
   gap: 8px;
-  align-items: center;
+  align-items: end;
 }
-.meeting-head { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; padding: 0 2px; }
 .meeting-row { margin-bottom: 8px; }
 .meeting-row .del {
   border: 1px solid var(--line);
@@ -313,22 +314,8 @@ button { font: inherit; cursor: pointer; }
 @media (max-width: 560px) {
   .grid2, .grid3 { grid-template-columns: 1fr; }
   .grid3 span { display: none; }
-  .class-head { display: none; }
-  .class-row {
-    grid-template-columns: 78px 1fr 1fr 36px;
-    grid-template-areas: "code code code del" "credits start end del2";
-    gap: 8px 8px;
-  }
-  .field-caption { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: 0.78rem; }
-  .class-row .field-code { grid-area: code; }
-  .class-row .field-credits { grid-area: credits; }
-  .class-row .field-start { grid-area: start; }
-  .class-row .field-end { grid-area: end; }
-  .class-row .del { grid-area: del; height: 100%; }
-  .class-item.scheduled .class-row { grid-template-areas: "code code code del" "credits . . ."; }
-  .class-item.scheduled .class-row > .field-start,
-  .class-item.scheduled .class-row > .field-end { display: none; }
-  .meeting-head { display: none; }
+}
+@media (max-width: 600px) {
   .meeting-row {
     grid-template-columns: 1fr 1fr 36px;
     grid-template-areas: "day day del" "start end del2";
@@ -336,14 +323,11 @@ button { font: inherit; cursor: pointer; }
   .meeting-row .field-day { grid-area: day; }
   .meeting-row .field-start { grid-area: start; }
   .meeting-row .field-end { grid-area: end; }
-  .meeting-row .del { grid-area: del; height: 100%; }
+  .meeting-row .del { grid-area: del; }
 }
 
 /* Give native time inputs enough room for their full clock and AM/PM controls. */
-@media (max-width: 420px) {
-  .class-row { grid-template-columns: minmax(0, 1fr) 36px; grid-template-areas: "code del" "credits ." "start start" "end end"; }
-  .class-item.scheduled .class-row { grid-template-areas: "code del" "credits ."; }
-  .class-row .field-credits { max-width: 78px; }
+@media (max-width: 480px) {
   .meeting-row { grid-template-columns: minmax(0, 1fr) 36px; grid-template-areas: "day del" "start start" "end end"; }
 }
 
@@ -352,8 +336,10 @@ button { font: inherit; cursor: pointer; }
 .unavailable-row fieldset { display: flex; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; margin: 0 0 12px; }
 .unavailable-row legend { font-size: .85rem; margin-bottom: 8px; }
 .time-options { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
-.time-options label { flex: 1 1 110px; min-width: 0; font-size: .85rem; }
+.time-options label { flex: 1 1 150px; min-width: 0; font-size: .85rem; }
 .time-options input, .time-options select { width: 100%; }
+.s-hours[aria-invalid="true"] { border-color: var(--warn); background: var(--warn-bg); }
+.study-hours-error { flex-basis: 100%; }
 .time-options .remove-time { margin: 0; }
 .unavailable-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .unavailable-actions button { margin: 0; }

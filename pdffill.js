@@ -150,6 +150,14 @@
     return size;
   }
 
+  // The official fields use WinAnsi. Expose this exact rendering to the
+  // editor so a student can review any spelling change before downloading.
+  function printableInstitution(value) {
+    return String(value || "").normalize("NFC")
+      .replace(/[āēīōūĀĒĪŌŪ]/g, function (v) { return v.normalize("NFD")[0]; })
+      .replace(/ʻ/g, "‘");
+  }
+
   /*
    * Type one value into one named box. Boxes that do not exist in a given form,
    * and values that are empty, are skipped rather than treated as errors — that
@@ -229,7 +237,20 @@
     // Student details at the top of the page. A long name, institution or
     // month is set a step smaller rather than being clipped by its box.
     trySet(form, spec.header.name, header.name, 11, font);
-    trySet(form, spec.header.institution, header.institution, 11, font);
+    var institution = printableInstitution(header.institution);
+    if (institution && font) {
+      var room = roomFor(form.getTextField(spec.header.institution));
+      var width;
+      try { width = font.widthOfTextAtSize(institution, MIN_FONT_SIZE); }
+      catch (e) {
+        throw new Error("The PDF font cannot print a character in Educational institution. Use a short school name or abbreviation.");
+      }
+      if (width > room) {
+        throw new Error("The institution names are too long for DHS " + formKey +
+          ". Use shorter school names or abbreviations in Educational institution, then generate again.");
+      }
+    }
+    trySet(form, spec.header.institution, institution, 11, font);
     trySet(form, spec.header.monthYear, header.monthYear, 11, font);
 
     // One row per class block, in order down the page and onto page 2.
@@ -257,5 +278,6 @@
     };
   }
 
-  return { fill: fill, capacity: capacity, splitIntoForms: splitIntoForms, FORMS: FORMS };
+  return { fill: fill, capacity: capacity, splitIntoForms: splitIntoForms,
+    printableInstitution: printableInstitution, FORMS: FORMS };
 });

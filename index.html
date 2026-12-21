@@ -15,14 +15,14 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-  <script src="theme.js?v=7.1.4"></script>
-  <link rel="stylesheet" href="styles.css?v=7.1.4" />
+  <script src="theme.js?v=7.3.7"></script>
+  <link rel="stylesheet" href="styles.css?v=7.3.7" />
 </head>
 <body>
   <main class="wrap">
     <header class="app-head">
       <h1>Bridge to Hope</h1>
-      <p class="app-version" aria-label="Version 7.1.4">v7.1.4</p>
+      <p class="app-version" aria-label="Version 7.3.7">v7.3.7</p>
       <p class="sub">First-To-Work attendance &amp; study-time auto-filler<br />
         <span class="muted">DHS 816 (class attendance), DHS 819 (unsupervised study) &amp; DHS 817 (monitored study)</span></p>
       <button id="howToBtn" type="button" class="help-btn">How to use</button>
@@ -62,9 +62,11 @@
           <input id="name" type="text" placeholder="First Last" autocomplete="off" />
         </label>
         <label>Educational institution
-          <input id="institution" type="text" placeholder="e.g. UHMC" autocomplete="off" />
+          <input id="institution" type="text" placeholder="e.g. UHMC" autocomplete="off" aria-describedby="institutionHint institutionPrint" />
         </label>
       </div>
+      <p class="hint" id="institutionHint">More than one school? Separate names with a semicolon, as in <strong>UH Hilo; UH Maui College</strong>.</p>
+      <p class="hint" id="institutionPrint" aria-live="polite" hidden></p>
     </section>
 
     <section class="card">
@@ -104,9 +106,10 @@
     <section class="card">
       <h2>Classes</h2>
       <p class="hint">Add each class by course code and number, such as ENG 100.</p>
-      <p class="hint">Leave <strong>Credits</strong> on 3 unless a class is worth a different number
-        — it sets automatic online attendance and the optional additional class hours.
-        Study is scheduled up to each class’s recorded attendance each FTW week, on either study form.</p>
+      <p class="hint">Enter the actual <strong>Credits</strong> for each class. For a class without set times,
+        each credit gives one hour of automatic attendance per week. For scheduled classes, enter the
+        full meeting times. A one-credit lab that meets for three hours counts as three hours of
+        attendance and allows up to three hours of study that week.</p>
       <p class="hint">Recurring UH observed holidays are skipped for classes with set meeting times,
         including their additional class hours. Async attendance and all study can use
         holidays. Spring break and other non-instructional days are not removed automatically.</p>
@@ -116,19 +119,11 @@
           Adjust the start time to fit your schedule. Scheduled class meetings keep their entered times.</p>
         <div class="day-start">
         <label>Start automatic times at
-          <input id="dayStart" type="text" value="8:00" inputmode="numeric" placeholder="8:00" />
+          <input id="dayStart" type="time" value="08:00" />
         </label>
-        <span class="hint inline">24-hour or plain clock, e.g. <code>8:00</code> or <code>13:30</code></span>
       </div>
       </details>
 
-      <div class="class-head">
-        <span>Class code</span>
-        <span>Credits</span>
-        <span>Start <span class="opt">(auto)</span></span>
-        <span>End <span class="opt">(auto)</span></span>
-        <span></span>
-      </div>
       <div id="classList"></div>
       <p id="classError" class="class-error" role="alert" hidden></p>
       <button id="addClass" type="button" class="ghost">+ Add class</button>
@@ -155,9 +150,18 @@
           <span class="hp-label" id="hpTotalLabel">Total documented</span>
           <span class="hp-val" id="hpTotalVal">0 hrs/period</span>
         </div>
+        <div class="hours-line">
+          <span class="hp-label">Typical full week</span>
+          <span class="hp-val" id="hpWeekVal">0 hrs/week</span>
+        </div>
       </div>
+      <details class="week-details" hidden>
+        <summary>View totals by week</summary>
+        <div class="hours-lines" id="hpWeeks"></div>
+      </details>
       <div id="scheduleNotices" class="class-error" role="status" hidden></div>
-      <p class="hint">Totals cover the selected report dates, including holiday adjustments.
+      <p class="hint">A typical week assumes all classes are in session. The period total uses the
+        dates and hours on the forms, including holiday adjustments.
         Required hours vary by situation—confirm your requirement with your FTW
         case manager or BTH Campus Contact.</p>
     </section>
@@ -191,15 +195,17 @@
           open STAR GPS Registration, choose the current term, and Print → Save as PDF.
           Choose that file under <strong>Import a STAR schedule</strong>. Compare every course,
           credit, meeting time and date with the original, including whether any courses were missed.
-          Check any extraction notices, then select <strong>Use these classes</strong>.
+          Correct any meeting days and times here or in Classes. Check any extraction notices,
+          then select <strong>Use these classes</strong>.
           This replaces your class list; you can still edit everything before generating.
           Scanned pages use local text recognition and need extra care.</li>
-        <li><strong>Type your name and school.</strong> Or review the name and school filled by the schedule import above.</li>
-        <li><strong>Pick the month</strong> — it starts on this month. First-To-Work reports
-          whole Sunday–Saturday weeks, and a week counts for the month its <strong>Friday</strong>
-          falls in, so a form can open or close in the next-door month: September 2026 runs
-          Su 8/30 to Sa 9/26. The dropdown shows each month’s span, and the start/end dates
-          start on the full period — change them only for part of a period.</li>
+        <li><strong>Check your name and school.</strong> If you attend more than one school,
+          check the list from STAR or enter the names separated by semicolons.
+          Each selected form uses the same list. Check that all your classes are included.</li>
+        <li><strong>Choose a month and a four-digit year from 2020 through 2100.</strong>
+          Each Sunday–Saturday week counts toward the month of its <strong>Friday</strong>.
+          For example, September 2026 covers August 30 through September 26. Change the start
+          or end date only if you need part of the period.</li>
         <li><strong>Add unavailable times if needed</strong> — select the weekdays and start/end
           times for work or other commitments. Automatic async attendance, additional class hours,
           and study avoid these blocks. Use <strong>+ Add time</strong> for another period on the same selected days,
@@ -207,33 +213,41 @@
           Weekdays repeat every week unless you enter dates under <strong>Limit to dates</strong>.
           Enter First date for a single day, or add Last date for a range. These dates stay in place when you change the report month.
           Fixed class meetings stay as entered; automatic times update around them.</li>
-        <li><strong>Add your classes</strong> — type each class code in order; the times fill in
-          for you. Leave <strong>Credits</strong> on 3 unless a class is worth a different number.
-          If imported, review the populated classes instead. Expand <strong>Course dates</strong>
-          or a meeting's date options to review date limits. These limits stay in place when you
+        <li><strong>Add your classes</strong> — enter each class code and its credits or review
+          the imported classes. Change <strong>Course dates</strong> to update all meetings that
+          follow those dates. If a lab or other meeting runs for only part of the course, enter
+          its own <strong>Meeting dates</strong>. These limits stay in place when you
           change the report month. Study times are calculated by the tool, not extracted from STAR.</li>
         <li><strong>Set class times if needed</strong> — turn on “Does this class meet in person or
           online at scheduled times?” and enter its days and times. Leave it off for async classes.
           Expand <strong>Automatic scheduling</strong> to change the default 8:00 a.m. start
-          for automatic attendance and study times.</li>
-        <li><strong>If a class meets for fewer hours than its credits</strong>, its row says so and
-          choose <strong>Include additional approved class hours</strong> when applicable.
-          For online activities counted as class time, such as recorded lectures.</li>
+          for automatic attendance and study times. Expand <strong>Automatic attendance</strong>
+          under an async class to set its own Monday and Wednesday times.</li>
+        <li><strong>Enter the full meeting time.</strong> A one-credit lab that meets for three
+          hours records three hours of attendance. If a class meets for fewer hours than its
+          credits, choose <strong>Include additional approved class hours</strong> only for
+          approved activities such as recorded lectures.</li>
         <li><strong>Choose study times only if needed</strong> — turn on the option under a class
           and choose a day and start time. One slot gets the full weekly study allowance. Add another
-          time with <strong>+ Add study time</strong>. Leave all Hours blank to divide the allowance evenly,
-          or enter Hours to request a specific duration for a time. End times are calculated.
-          These are preferred times: conflicts or insufficient space move study to another opening
-          in the same week. Review the actual study schedule shown under the class.</li>
+          time with <strong>+ Add study time</strong>. Enter Hours for any specific durations.
+          Blank rows split the balance evenly. When requests exceed the weekly allowance,
+          the tool fills them in order. For a three-hour week, enter 2 on Thursday and leave
+          Tuesday blank to request two hours on Thursday and one on Tuesday.
+          Correct or clear any highlighted Hours before downloading study forms.
+          The tool calculates end times and can move study around conflicts within the week.
+          Check <strong>Scheduled study times</strong> under the class.</li>
         <li><strong>Check the hours summary</strong> — it shows exactly what the forms will
-          document for the selected dates before you generate them. Study is limited to recorded
+          document for the selected dates before you generate them. Compare a typical full week
+          with <strong>View totals by week</strong> to see how dates and holidays affect the hours.
+          Study is limited to recorded
           attendance per class and FTW week, including additional class hours selected.
           UH observed holidays are skipped for set-time attendance. Async attendance and all study
           can use holidays. If hours cannot fit, the notice lists the unplaced hours; you can still generate forms with recorded hours.
           Empty forms are not downloaded. If course dates fall outside the selected report period, the summary explains why there are no hours.
           Spring break, other non-instructional days, and one-off closures are not filtered.</li>
-        <li><strong>Generate</strong> — your finished PDFs download. If a month needs more rows than
-          one form holds, you also get a file ending “_continued” — submit that one too.</li>
+        <li><strong>Generate &amp; download selected forms.</strong> If you change an entry afterward,
+          generate again to get the corrected files. Include any files marked “_continued”
+          when you submit your forms.</li>
         <li><strong>Open each PDF</strong> in a reader that lets you sign (like Adobe Acrobat
           Reader or Mac Preview), sign it, and send it to BTH as usual.</li>
       </ol>
@@ -241,9 +255,9 @@
   </div>
 
   <script src="lib/pdf-lib.min.js"></script>
-  <script src="schedule.js?v=7.1.4"></script>
-  <script src="pdffill.js?v=7.1.4"></script>
-  <script src="schedule-import.js?v=7.1.4"></script>
-  <script src="app.js?v=7.1.4"></script>
+  <script src="schedule.js?v=7.3.7"></script>
+  <script src="pdffill.js?v=7.3.7"></script>
+  <script src="schedule-import.js?v=7.3.7"></script>
+  <script src="app.js?v=7.3.7"></script>
 </body>
 </html>

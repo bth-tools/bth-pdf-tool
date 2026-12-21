@@ -405,7 +405,9 @@
       var rc = classes[i];
       if (!isScheduled(rc)) continue;
       var owed = creditMins[i] - meetingMins[i];
-      if (owed <= 0 || !rc.addRemainder) continue;
+      // Editing or deleting a meeting can temporarily leave no complete row.
+      // Never turn missing meeting time into extra attendance.
+      if (owed <= 0 || !rc.addRemainder || !rc.meetings.length || rc.incompleteMeetings) continue;
       var firstMeeting = rc.meetings[0];    // several days mirror the first one
       var pDay = PARTNER_DAY[firstMeeting.day];
       var pStart = nextFreeStart(firstMeeting.startMin, owed, attendance[pDay]);
@@ -457,6 +459,11 @@
             ? a.startMin
             : nextFreeStart(cursors[oday], blockMinutes, claimedByDay[oday]);
           var oend = (a.endMin != null) ? a.endMin : ostart + blockMinutes;
+          // Let the dated planner flag invalid overrides instead of carrying
+          // a negative duration or an overnight block into the totals.
+          if (oend <= ostart || oend > DAY_END_MIN) {
+            return { error: { message: a.code + ": check the attendance start and end times." } };
+          }
           var ob = { code: a.code, classIndex: i, startMin: ostart, endMin: oend, scheduled: false };
           attendance[oday].push(ob);
           asyncByDay[oday].push(ob);
@@ -875,11 +882,27 @@
       (kind === "study" ? study : att)[day].push(block);
     }
     // Fixed meetings claim their entered times before movable activities are placed.
+    var invalidMeeting = [];
     classes.forEach(function (c, ix) {
+      if (c.startDate && c.endDate && c.startDate > c.endDate) {
+        warnings.push(c.code + ": the course starts after it ends. Check Course dates.");
+        return;
+      }
       if (!isScheduled(c)) return;
       if (!(c.meetings || []).length || c.incompleteMeetings) warnings.push(c.code + ": incomplete meeting times were omitted; enter a day, start and end to record them.");
       (c.meetings || []).forEach(function (m) {
-        if (!valid(m)) { warnings.push(c.code + ": an invalid meeting was omitted."); return; }
+        if (!valid(m)) {
+          invalidMeeting[ix] = true;
+          warnings.push(c.code + ": check the meeting start and end times. Invalid meetings are omitted.");
+          return;
+        }
+        if ((m.startDate && m.endDate && m.startDate > m.endDate) ||
+            (m.startDate && c.endDate && m.startDate > c.endDate) ||
+            (m.endDate && c.startDate && m.endDate < c.startDate)) {
+          invalidMeeting[ix] = true;
+          warnings.push(c.code + ": the " + DAY_NAMES[m.day] + " meeting has no dates within the course. Check Meeting dates or clear both dates to follow Course dates.");
+          return;
+        }
         if (!allowed(m.day, ix, "attendance") || !inDates(available[m.day], m)) return;
         add(m.day, m.startMin, m.endMin - m.startMin, ix, "attendance", {scheduled:true});
       });
@@ -912,6 +935,7 @@
       if (remaining) shortfalls.push({code:classes[ix].code,kind:kind,minutes:remaining});
     }
     classes.forEach(function (c, ix) {
+      if (invalidMeeting[ix]) return; // No additional hours based on an invalid schedule.
       var prefs = [];
       if (seed && !seed.error) {
         seed.attendance.forEach(function (blocks, day) {
@@ -923,7 +947,7 @@
       } else if (isScheduled(c)) {
         var meetings=(c.meetings || []).filter(valid);
         var owed=Math.max(0,creditsOf(c)*60-meetings.reduce(function (n,m) { return n+m.endMin-m.startMin; },0));
-        if (c.addRemainder && meetings.length) {
+        if (c.addRemainder && meetings.length && !c.incompleteMeetings) {
           var day=PARTNER_DAY[meetings[0].day];
           if (allowed(day,ix,"attendance")) prefs.push({day:day,startMin:meetings[0].startMin,minutes:owed});
         }
@@ -947,12 +971,38 @@
     order.forEach(function(ix) {
       var c=classes[ix], minutes=attendanceMins[ix], prefs=[];
       if (c.customStudy) {
-        var slots=(c.studySlots || []).filter(function(p){return Number.isInteger(p.day)&&p.day>=0&&p.day<7&&Number.isFinite(p.startMin)&&p.startMin>=0&&p.startMin<1440;});
-        if (slots.length !== (c.studySlots || []).length) warnings.push(c.code+": an incomplete study preference was not applied.");
+        var slots=(c.studySlots || []).filter(function(p) {
+          if (p.invalidHours || (p.minutes != null && (!Number.isSafeInteger(p.minutes) || p.minutes <= 0))) {
+            warnings.push(c.code + ": enter at least one minute of study (0.017 hours), or clear Hours for an automatic share.");
+            return false;
+          }
+          if (!Number.isInteger(p.day) || p.day < 0 || p.day > 6 ||
+              !Number.isFinite(p.startMin) || p.startMin < 0 || p.startMin >= 1440) {
+            warnings.push(c.code + ": an incomplete study preference was not applied.");
+            return false;
+          }
+          return true;
+        });
+        // Reserve explicit requests first. Only the remaining minutes belong
+        // to blank rows, regardless of where those rows appear in the editor.
         var left=minutes;
-        slots.forEach(function(p,j) {
-          var duration=p.minutes>0 ? Math.min(left,p.minutes) : Math.ceil(left/(slots.length-j));
-          prefs.push({day:p.day,startMin:p.startMin,minutes:duration});left-=duration;
+        var automatic=slots.filter(function(p){return p.minutes == null;});
+        var capped=false;
+        slots.forEach(function(p) {
+          if (p.minutes == null) return;
+          var duration=Math.min(left,p.minutes);
+          if (duration < p.minutes) capped=true;
+          if (duration) prefs.push({day:p.day,startMin:p.startMin,minutes:duration});
+          left-=duration;
+        });
+        if (capped && minutes > 0) {
+          warnings.push(c.code + ": requested study hours exceed attendance in at least one week. " +
+            "Requests are filled in order up to that week’s attendance. Check Scheduled study times.");
+        }
+        automatic.forEach(function(p,j) {
+          var duration=Math.ceil(left/(automatic.length-j));
+          if (duration) prefs.push({day:p.day,startMin:p.startMin,minutes:duration});
+          left-=duration;
         });
         if (!slots.length) warnings.push(c.code+": no complete study time was entered; study was scheduled automatically.");
       } else if (seed && !seed.error) {

@@ -35,7 +35,7 @@ assert.equal(Import.parse([{text:fixture.replace('Example Student','Kaʻimi O’
 const incomplete=Import.parse([{text:'ABC 123: Unknown\nWhen/Where: (TBA to TBA) / ONLINE\n'}]).courses[0];
 assert.equal(incomplete.mode,'async');assert.equal(incomplete.credits,null);assert.equal(incomplete.startDate,'');assert(incomplete.notes.length>=2);
 assert(Import.parse([{text:fixture.replace('Credits: 3','Credits: 5')}]).courses[0].notes.some(n=>n.includes('credits')));
-assert.equal(Import.parse([{text:fixture.replace('Campus: Maui College','Campus: Hilo')}]).institution,'');
+assert.equal(Import.parse([{text:fixture.replace('Campus: Maui College','Campus: Hilo')}]).institution,'UH Hilo; UH Maui College');
 const split=fixture.indexOf('DEF 234L');
 assert.deepEqual(Import.parse([{text:fixture.slice(0,split)},{text:fixture.slice(split)}]).courses,parsed.courses);
 const base={year:2026,month:8,dayStartMin:480,classes:[]};
@@ -65,8 +65,16 @@ const quoted=Import.parse([{text:fixture.replaceAll('Campus: Maui College','Camp
 assert.equal(quoted.institution,'UH Maui College');
 assert(quoted.courses.every(c=>c.campus==='Maui College'));
 assert.equal(Import.parse([{text:fixture.replaceAll('Campus: Maui College','Campus: Hilo ‘CRN: 12345'),ocr:true}]).institution,'UH Hilo');
-// Keep multi-campus presentation unchanged; never invent a primary campus.
-assert.equal(Import.parse([{text:fixture.replace('Campus: Maui College','Campus: Manoa')}]).institution,'');
+// Keep source order. A repeated campus appears only once.
+const multi=Import.parse([{text:fixture.replace('Campus: Maui College','Campus: Manoa')}]);
+assert.equal(multi.institution,'UH Manoa; UH Maui College');
+assert.equal(multi.courses.length,3);
+const campuses=(names)=>Import.parse([{text:fixture.replace(/Campus: Maui College/g,()=> 'Campus: '+names.shift())}]);
+assert.equal(campuses(['UH Mānoa','Manoa','West Oʻahu']).institution,'UH Mānoa; UH West Oʻahu');
+assert.equal(campuses(['UH Hilo','HILO','Leeward CC']).institution,'UH Hilo; Leeward CC');
+assert.equal(campuses(['Hilo CRN: 999','Hilo','']).institution,'UH Hilo');
+assert.equal(campuses(['','TBA','Unknown']).institution,'');
+assert.equal(campuses(['Hilo','Maui College','Manoa']).institution,'UH Hilo; UH Maui College; UH Manoa');
 const spaced=Import.parse([{text:fixture.replace('S (0900 to 1220)','M W (0900 to 1220)')}]).courses[1];
 assert.deepEqual(spaced.meetings.map(m=>m.day),[1,3]);
 assert(spaced.meetings.every(m=>m.startDate==='2026-08-29'&&m.endDate==='2026-10-17'));
@@ -108,7 +116,10 @@ assert.deepEqual(offset.meetings,[
 assert.equal(offset.startDate,'2026-10-05');assert.equal(offset.endDate,'2026-12-07');
 // A component with no explicit range still inherits the shared labeled range.
 assert.deepEqual(Import.parse([{text:offsetRange.replace(' [OCT 23 2026 - DEC 04 2026]','')}]).courses[0].meetings[1],
-  {day:5,startMin:790,endMin:900,startDate:'2026-10-05',endDate:'2026-12-07'});
+  {day:5,startMin:790,endMin:900,startDate:'2026-10-05',endDate:'2026-12-07',usesCourseDates:true});
+assert(shared.meetings.every(m=>m.usesCourseDates));
+assert(offset.meetings.every(m=>!m.usesCourseDates),'preserve explicit dates even when identical to the course');
+assert(!parsed.courses[1].meetings[0].usesCourseDates,'preserve separate dates from parallel lists');
 // Keep parallel STAR date lists aligned even when their labels share a line.
 assert.deepEqual(Import.parse([{text:fixture.replace('Start date: AUG 24 2026 AUG 29 2026\nEnd date:','Start date: AUG 24 2026 AUG 29 2026 End date:')}]).courses[1].meetings,
   parsed.courses[1].meetings);

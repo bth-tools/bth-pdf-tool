@@ -8,6 +8,21 @@ r=verify({...base,classes:[{code:'CUSTOM',credits:3,customStudy:true,studySlots:
 r=verify({...base,classes:[{code:'SPLIT',credits:3,customStudy:true,studySlots:[{day:2,startMin:1140},{day:4,startMin:1140}]}]});assert.equal(r.studyRows.length,2);assert(r.studyRows.every(x=>x.hours===1.5));
 r=verify({...base,classes:[{code:'SPLIT',credits:3,customStudy:true,studySlots:[{day:2,startMin:1140,minutes:60},{day:4,startMin:1140}]}]});assert.deepEqual(r.studyRows.map(x=>x.hours),[1,2]);
 r=verify({...base,unavailable:Array.from({length:7},(_,day)=>({day,startMin:0,endMin:1440}))});assert.equal(r.attendanceRows.length,0);assert.equal(r.studyRows.length,0);assert.equal(r.shortfalls[0].minutes,180);
+// Reserving 75% of the allowance must work in any position.
+for(const credits of [1,2,3,4])for(const n of [2,3,4])for(let index=0;index<n;index++){
+  const studySlots=Array.from({length:n},(_,i)=>({day:i+2,startMin:900,minutes:i===index?credits*45:null}));
+  const result=verify({...base,classes:[{code:'SHARE',credits,customStudy:true,studySlots}]});
+  assert.equal(sum(result.studyRows.filter(row=>row.dateObj.getDay()===index+2)),credits*45);
+  assert.equal(sum(result.studyRows),credits*60);
+}
+const requested=mins=>verify({...base,classes:[{code:'MIX',credits:3,customStudy:true,
+  studySlots:mins.map((minutes,i)=>({day:i+2,startMin:900,minutes}))}]});
+assert.deepEqual(requested([null,120]).studyRows.map(row=>row.hours),[1,2]);
+assert.deepEqual(requested([null,60,null,90]).studyRows.map(row=>row.hours),[0.25,1,0.25,1.5]);
+const capped=requested([120,120,null]);
+assert.deepEqual(capped.studyRows.map(row=>row.hours),[2,1]);
+assert(capped.warnings.some(w=>w.includes('exceed attendance')));
+for(const invalid of [-60,0,NaN,Infinity])assert(requested([invalid,null]).warnings.some(w=>w.includes('one minute')));
 // Fragmented time must be used even when no full 90-minute block fits.
 const unavailable=[];for(let day=0;day<7;day++){unavailable.push({day,startMin:0,endMin:480});for(let start=510;start<1440;start+=60)unavailable.push({day,startMin:start,endMin:Math.min(1440,start+30)});}
 r=verify({...base,unavailable});assert.equal(sum(r.attendanceRows),180);assert.equal(sum(r.studyRows),180);
@@ -18,6 +33,25 @@ const partial=S.compute({...base,startDate:'2026-09-14',endDate:'2026-09-14',cla
 const remainder=verify({...base,unavailable:[{day:3,startMin:720,endMin:1080}],classes:[{code:'HYBRID',credits:4,meetings:[{day:1,startMin:720,endMin:810}],addRemainder:true}]});assert.equal(sum(remainder.attendanceRows),240);assert.equal(sum(remainder.studyRows),240);
 const moved=verify({...base,unavailable:[{day:5,startMin:1140,endMin:1440}],classes:[{code:'MOVE',credits:3,customStudy:true,studySlots:[{day:5,startMin:1140}]}]});assert.equal(sum(moved.studyRows),180);
 const incomplete=S.compute({...base,classes:[{code:'EMPTY',meetsSetTimes:true,meetings:[]}]});assert.equal(incomplete.attendanceRows.length,0);assert(incomplete.warnings.length);
+// Removing the last meeting or clearing a clock while extra hours are on
+// must neither break the editor nor convert the missing time to attendance.
+const editing={code:'EDIT',credits:3,meetsSetTimes:true,addRemainder:true,meetings:[]};
+const hour={day:1,startMin:540,endMin:600};
+for(const [meetings,incompleteMeetings,expected] of [[[],0,0],[[],1,0],[[hour],1,60],[[hour],0,180]]){
+  const result=verify({...base,classes:[{...editing,meetings,incompleteMeetings}]});
+  assert.equal(sum(result.attendanceRows),expected);
+  assert.equal(sum(result.studyRows),expected);
+}
+const lab=verify({...base,classes:[{code:'LAB',credits:1,meetings:[{...hour,endMin:720}]}]});
+assert.equal(sum(lab.attendanceRows),180);
+assert.equal(sum(lab.studyRows),180);
+const badClock=verify({...base,classes:[{code:'CLOCK',startMin:900,endMin:800}]});
+assert.equal(badClock.shortfalls.length,0);
+assert.equal(badClock.attendanceRows.length,0);
+assert(badClock.warnings.some(w=>w.includes('invalid attendance')));
+const mismatch=verify({...base,classes:[{...editing,code:'DATES',startDate:'2026-09-13',meetings:[{...hour,endDate:'2026-09-12'}]}]});
+assert.equal(mismatch.attendanceRows.length,0);
+assert(mismatch.warnings.some(w=>w.includes('Meeting dates')));
 // Fixed meetings are retained quietly; movable attendance and study avoid both
 // their actual times and unavailable intervals without asking for user repair.
 const fixedConfig={...base,unavailable:[1,3].map(day=>({day,startMin:540,endMin:660})),classes:[

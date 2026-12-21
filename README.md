@@ -1,21 +1,13 @@
 # Bridge to Hope — DHS Hours Auto-Filler
 
-Current release: **v7.1.4** (`7.1.4` in package metadata). The version appears beneath
-the app title. This release makes one time-entry improvement: **Choose study times →
-Starts** uses the same native time selector as scheduled class meetings and
-unavailable times. Study end times and hours continue to calculate automatically.
-Under the owner's counting convention, the last digit advances
-for each functional update and carries into the middle digit every ten updates
-(for example, v7.0.9 → v7.1.0). The leading digit identifies the major tool generation.
-Update this label, `index.html`, asset cache versions, and `package.json` together.
+[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v7.3.7** ·
+[Student quick start](https://bth-tools.github.io/bth-pdf-tool/docs/quick-start.html) ·
+[23 changes and test results](docs/v7.3.7.md) · [Release history](CHANGELOG.md)
 
-Local scenario evidence uses the owner's numbered folders: `01/Test 1`, `01/Test 2`,
-and the same pattern for `02` through `30`. Save each future run in the next unused
-`Test N` folder inside its scenario, retaining previous runs. Shared reports, matrices
-and inventories belong in the existing corpus `INFO` folder.
-
-A single static web page that auto-fills the First-To-Work (TANF) report-period forms
-for student-parents in the **Bridge to Hope** program:
+Bridge to Hope helps student parents prepare First-To-Work attendance and study
+forms. Enter your classes once or import a STAR schedule. You can correct a
+meeting before or after import, check the hours for each week, and download
+the forms you need.
 
 - **DHS 816** *Educational Activity Attendance Form* — records scheduled attendance; automatic defaults are **Monday & Wednesday**.
 - **DHS 819** *Unsupervised Study Timesheet* — records study; automatic defaults are **Tuesday & Thursday**.
@@ -23,10 +15,9 @@ for student-parents in the **Bridge to Hope** program:
   as the DHS 819. Its certification block (study-monitor name, signature, date, phone,
   email, other contact) is left **blank and fillable** for the monitor to complete.
 
-You enter the student, the month, and the class list once, then tick which form(s) you
-want; the tool generates only the selected filled PDFs and downloads them. It runs
-**entirely in the browser** — no backend, no build step, no data ever leaves the device,
-and no form data is stored. Only the appearance preference is saved locally.
+Choose the forms listed in your BTH instructions. The tool downloads each
+selected form that has hours to report. If a form is empty, check the report
+period, course dates and scheduling notices before trying again.
 
 Use **Appearance → System, Light, or Dark** at the top of the page. System follows
 the device's color preference. Light and Dark are remembered on this browser;
@@ -43,11 +34,14 @@ Review the name, institution, course codes, credits, meeting times and date rang
 Compare the course count with the original too. Check any extraction notices,
 check the review box, then select **Use these classes**.
 
-**Everything stays editable after import.** The importer fills the normal form controls;
-it does not lock them. You can change student information, courses, credits, attendance
-types, meeting times, dates, additional hours and study preferences, or add/remove classes.
-Course dates and individual meeting dates are under their optional disclosure controls.
-Both date limits apply; when extending a course, review its meeting limits too.
+**Everything stays editable after import.** You can correct meeting days, times and
+dates during review. After **Use these classes**, choose **Edit classes** to jump to
+the same controls. Student information, credits, attendance type and study preferences
+remain editable. You can also add and remove classes.
+
+Meetings marked **Uses course dates** follow changes to **Course dates** automatically.
+Separate meeting ranges, such as a lab that starts later, remain visible and apply
+within the course dates. Clear both **Meeting dates** to use the course range again.
 
 Import replaces the class list after confirmation. Report month, unavailable times and
 form selections remain. Additional approved hours start off. A course without extracted
@@ -56,9 +50,19 @@ automatically receive extra attendance. Study and automatic async times come fro
 existing scheduler, not from the PDF. Imported date limits persist when switching months.
 
 Damaged meeting text is flagged for review without blocking import. Check the original
-and add missing fixed meetings in the normal class fields. Clearly stated single-campus
-institutions are recovered where possible; multiple-campus enrollment keeps the existing
-editable institution field without selecting a primary campus.
+and add missing fixed meetings in the normal class fields.
+
+**Multiple institutions.** STAR campus labels populate one editable field in source
+order. Repeated campuses are combined, with no home campus selected. Review the names
+before applying the import, especially if some courses have missing or unclear labels.
+You can enter several schools manually, separated by semicolons, such as
+`UH Hilo; UH Maui College`. The same list appears on every generated form and
+continuation. Changing this text does not add classes or split reports by school.
+
+The official PDF font lacks Hawaiian vowels with macrons and the ʻokina. The editor
+shows how those characters will print in the institution field. If the names will
+not fit at the minimum font size, shorten them and generate again. No files from
+that attempt download if the list is too long for any selected populated form.
 
 Text extraction and scanned-page OCR run locally in the browser. No schedule is sent to
 an OCR or AI service. Supported input is the STAR print view (up to 12 pages / 30 MB).
@@ -92,12 +96,11 @@ centered on white. Sizes are 32px (browser tab), 180px (Apple touch icon), and
 
 ---
 
-## FTW report periods, not calendar months
+## How First-To-Work report periods work
 
-First-To-Work does not report calendar months. It reports whole **Sunday-to-Saturday
-weeks**, and a week counts for the month its **Friday** falls in. A report month is
-therefore every Sun–Sat week whose Friday lands in that calendar month, which means a
-form legitimately opens or closes in the month next door:
+Each **Sunday–Saturday** week belongs to the month of its **Friday**. Choose a
+four-digit year from 2020 through 2100. The first or last dates on the form can
+fall in a neighboring month.
 
 | You pick | The form covers | Weeks |
 | --- | --- | --- |
@@ -105,8 +108,6 @@ form legitimately opens or closes in the month next door:
 | October 2026 | Su 9/27 – Sa 10/31 | 5 |
 | January 2027 | Su 12/27/26 – Sa 1/30/27 | 5 |
 
-- Spans are computed from that one rule for any month of any year — there is no table to
-  keep up to date, and the year boundary needs no special case.
 - The month dropdown shows each span beside the name: *September 2026 (Aug 30–Sep 26)*.
 - Dates from the neighbouring month print with their **real** dates (`Su 8/30`, `M 8/31`).
 - The form's own **Month/Year** field still reads the plain month: *September 2026*.
@@ -143,13 +144,17 @@ intervals. Enter an overnight shift as two blocks: Monday 10 p.m.–midnight, th
 Tuesday midnight–6 a.m., for example. Choose 12:00 a.m. (`00:00`) for midnight;
 as an end time, it means the end of the selected day, preserving the former `24:00` endpoint.
 Fixed meetings remain as entered; automatic attendance and study update around them.
-Incomplete or invalid scheduling entries are omitted with a notice, without
-preventing output for complete entries.
+Incomplete meeting times are omitted with a notice. Valid meetings still count.
 
 **Choose study times** is off by default on each course. One preferred day/start
 receives the whole weekly allowance, with its end calculated automatically.
-Use **+ Add study time** for another preferred time. Leave all Hours blank to divide
-the weekly allowance evenly; enter Hours to request a particular time's duration.
+Use **+ Add study time** for another preferred time. Explicit Hours are reserved first.
+Blank rows share the remaining minutes evenly. If requests exceed the allowance,
+the tool fills them in entry order up to attendance and displays a notice. Enter at
+least one minute (0.017 hours) or clear the field. An invalid duration must be
+corrected before generating study forms. Attendance alone remains available.
+For example, if you have three hours to divide between Tuesday and Thursday,
+leave Tuesday blank and enter **2** on Thursday. Tuesday gets one hour.
 Preferred times can move or split around conflicts. The scheduler
 searches other openings in the same FTW week if needed, starting automatic times
 at the configured day start (8:00 a.m. by default). It never moves hours into another
@@ -171,42 +176,41 @@ PDFs for your actual course dates. Sources checked September 27, 2026:
 The tool is a **weekly-timetable builder**: each class contributes weekly attendance
 blocks, study blocks fill in around them, and the PDFs report the timetable.
 
-- Each class row carries a **Credits** number (1–4, default **3**). The common student
-  never touches it. Credits determine automatic async attendance and the optional
-  flexible-hour allowance:
-  - how much class time an *online* class earns per week — 3 credits = 3.0 hrs, laid out
-    as 1.5 + 1.5 on Mon & Wed exactly as before; 1 credit = a single 1.0-hr block;
-    4 credits = 1.5 + 1.5 + 1;
+- Enter each class's actual **Credits** (1–4, default **3**). The tool uses
+  credits for automatic attendance in classes without set meetings and for
+  optional additional approved hours.
+  - A three-credit async class usually gets 1.5 hours each on Monday and
+    Wednesday. One credit gets one hour. Four credits get 1.5 + 1.5 + 1 hours.
   - **Study aims to match attendance when space permits**, including selected flexible blocks and typed async
     overrides. A 3-credit class meeting for 1.25 hours gets 1.25 study hours; with
     1.75 flexible attendance hours added, it gets 3 study hours in a non-holiday week.
 - Each class row also asks: **"Does this class meet in person or online at scheduled times?"** (off by default).
-  - **Off** — the class is treated as online/asynchronous and auto-sequences from the day
-    start time on Mon & Wed. You can still override an individual block's start/end, in
-    which case those times are preferred on both days and move around conflicts.
+  - **Off** — the class uses automatic online attendance. Expand **Automatic attendance**
+    to set preferred times for both Monday and Wednesday. These times can move around
+    conflicts. **Use automatic times** restores the credit-based schedule.
   - **On** — the row expands into one or more meetings (Day + Starts + Ends, with
     "+ Add another day"). Those meetings claim their exact days and times on the forms,
-    and **by default that is all the class documents.**
+    and **by default that is all the class documents.** A one-credit lab that meets for
+    three hours records three hours of attendance and allows up to three hours of study.
 - Async blocks automatically **skip over** any time already claimed by a scheduled class
   on the same day and all unavailable intervals. Fixed meetings stay as entered
   without an overlap repair notice; automatic blocks never add overlaps.
 - **Remainder blocks are opt-in.** When a scheduled class meets for fewer hours than it
-  carries in credits, its row shows a quiet note — *"This class meets 1.5 of its 4 credit
-  hours."* — and one switch: **"Include additional approved class hours", off by
-  default. Leave it off and the class documents its real meetings only.** Turn it on and
+  carries in credits, its row shows the difference and offers **Include additional
+  approved class hours**, off by default. Leave it off to document real meetings only.
+  Extra hours pause while a meeting is incomplete. Turn it on and
   the difference is added as a flexible block mirrored onto the meeting day's partner
   (Mon↔Wed, Tue↔Thu; Fri/Sat/Sun mirror to Mon) at the same clock time, sliding later in
   the day if that slot is taken. For online activities counted as class time,
   such as recorded lectures. A class already meeting its
   credit hours or more shows no note and no switch.
-- **Every time carries a compact meridiem** — no leading zero, one lowercase letter, no
-  space: `8:00a`, `11:40a`, `12:00p` (noon), `1:30p`, `10:35p`. The on-screen automatic
-  Start/End times and the hours panel use the identical format, so the screen and the
-  paper can never disagree. Duration columns are unchanged decimals.
+- **Every clock input uses the device's time picker.** A meeting ending at midnight
+  uses 12:00 a.m. Automatic previews and PDFs use compact times such as `8:00a`,
+  `12:00p` (noon) and `1:30p`. Durations are decimal hours.
 - **Every duration is computed from exact minutes** and printed to 2 decimals with
   trailing zeros trimmed: 12:00–12:50 is `0.83`, 10:00–11:40 is `1.67`, 9:00–12:20 is
-  `3.33`, 14:00–16:45 is `2.75`, 90 minutes is `1.5`. The totals column and the hours
-  panel use the same precision, so they can never disagree.
+  `3.33`, 14:00–16:45 is `2.75`, 90 minutes is `1.5`. The summary adds the exact
+  minutes before rounding. Adding rounded rows by hand can differ slightly.
 - Study is laid out in 1.5-hour blocks (the final block shorter or longer to hit the
   exact total) on Tue & Thu from the day start time, skipping claimed intervals,
   overflowing to Fri, Sat, Sun, Mon, Wed if needed.
@@ -217,9 +221,8 @@ blocks, study blocks fill in around them, and the PDFs report the timetable.
 - Lets you pick any combination of the three forms with checkboxes (none selected by
   default); generates and downloads only the ones you check.
 - Prints the date only on the **first** class row of each day (matching the official forms).
-- Formats exactly like the paper forms: dates `M/D` (no leading zeros), times `H:MMa` /
-  `H:MMp`, totals as decimals. Every value is measured against its own box and set a
-  step smaller if it would not fit, so nothing is ever silently clipped.
+- The PDF writer measures each value and reduces the font size when needed.
+  Review the downloaded forms before signing, especially long names and course codes.
 - Leaves all signature / instructor / "Department Use" fields **blank** so the student
   signs in Adobe after download.
 - Overflows cleanly from page 1 to page 2 of each form — and **never silently truncates**.
@@ -231,17 +234,15 @@ blocks, study blocks fill in around them, and the PDFs report the timetable.
   total hrs/period for the checked forms) that reflects the actual dated rows after
   holiday exclusions, availability and date clipping. Study cannot exceed attendance; selecting both
   study forms does not double-count the same study time in the summary.
+  **Typical full week** shows the weekly schedule with all classes in session.
+  **View totals by week** shows the actual Sunday–Saturday totals for the selected
+  forms, including weeks with zero hours.
   The panel is informational only — required hours vary by situation and should be
   confirmed with the FTW case manager or BTH Campus Contact. It also names the report
   period the forms will cover, as neutral context.
 
-Students with only online/asynchronous 3-credit classes using full report periods see
-the same default timetable —
-leaving Credits on 3 and every toggle off produces output identical to the previous
-version of the tool.
-
-The filled PDFs stay **fillable**, so the student can still type corrections and sign in
-Adobe before submitting.
+The PDFs stay editable. If you correct information in the tool after a download,
+generate a new copy before signing. The previous download stays as it was.
 
 ---
 
@@ -251,12 +252,17 @@ Adobe before submitting.
 index.html                 the page
 styles.css                 styling
 app.js                     UI wiring
+theme.js                   appearance settings
+manifest.webmanifest       app installation and icons in icons/
+schedule-import.js         STAR course and campus parsing
+import-reader.mjs          local PDF text extraction and OCR
+lib/pdfjs/ and lib/ocr/    bundled readers, workers and language data
 schedule.js                date/schedule/formatting logic
 pdffill.js                 fills the AcroForm fields with pdf-lib
 lib/pdf-lib.min.js         the pdf-lib library (bundled locally, not a CDN)
-ClassAttend_DHS 816.pdf    blank attendance form     (you provide — see below)
-StudyTimesheet_DHS 819.pdf blank study timesheet     (you provide — see below)
-MonitoredStudy_DHS 817.pdf blank monitored-study form (you provide — see below)
+ClassAttend_DHS 816.pdf    blank attendance form
+StudyTimesheet_DHS 819.pdf blank study timesheet
+MonitoredStudy_DHS 817.pdf blank monitored-study form
 ```
 
 `pdf-lib` is bundled locally at `lib/pdf-lib.min.js` — there is nothing to install or
@@ -265,10 +271,9 @@ button will fail.
 
 ---
 
-## Adding the two blank PDFs
+## Replacing the three blank PDFs
 
-The app fills the official blank forms in place, so the two blank PDFs must sit next to
-`index.html` with these **exact** filenames:
+Keep all three fillable PDFs next to `index.html` with these exact filenames.
 
 - `ClassAttend_DHS 816.pdf`
 - `StudyTimesheet_DHS 819.pdf`
@@ -288,39 +293,32 @@ will be blocked by the browser. Serve the folder over HTTP instead:
 
 ```bash
 # from inside this folder
-python -m http.server 8000
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open <http://localhost:8000/> in your browser.
+Then open <http://127.0.0.1:8000/> in your browser.
 
 (Any static server works — e.g. `npx serve` if you prefer Node.)
 
 ---
 
-## Deploying to GitHub Pages (shareable link)
+## Publishing a release
 
-1. Create a new GitHub repository (e.g. `bth-pdf-tool`).
-2. Upload **all** the files in this folder to the repo root — including the two blank
-   PDFs. (Web UI: *Add file → Upload files*, drag everything in, **Commit changes**.)
-3. In the repo, go to **Settings → Pages**.
-4. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
-5. Choose branch **`main`** and folder **`/ (root)`**, then **Save**.
-6. Wait ~1 minute. GitHub shows the live URL at the top of the Pages settings, like:
-   `https://<your-username>.github.io/bth-pdf-tool/`
-7. Share that link with BTH. Done — it's live and updates whenever you push changes.
+GitHub Pages serves the root of `main` at
+[the public tool address](https://bth-tools.github.io/bth-pdf-tool/).
+There is no build step. Keep the files under [Files](#files) together, including
+the complete `lib/` and `icons/` directories and all three blank forms.
+Keep filled forms, student schedules and local test evidence out of Git.
 
-> **When you change `app.js`, `schedule.js`, or `styles.css`, bump the `?v=` number**
-> on the matching `<script>` / `<link>` tags in `index.html` (e.g. `app.js?v=2` →
-> `app.js?v=3`) and push both files together. Browsers cache those files, and without
-> the bump a returning user can end up running a *stale* `app.js` against the new
-> `index.html` — the page looks updated but its buttons and fields do nothing. The
-> version query forces a fresh copy. If a page ever does load in that broken state, it
-> now shows a "This page didn't load correctly" message instead of failing silently.
-
-> Tip: the folder may include dev-only files (`_dev_test.js`, `package.json`,
-> `node_modules/`). They're harmless on Pages, but you can skip uploading them to keep the
-> repo tidy. The app itself only needs `index.html`, `styles.css`, `app.js`,
-> `schedule.js`, `pdffill.js`, and the three blank PDFs.
+1. Count each distinct change a user can see once. Every ten changes carry into
+   the middle digit. For this release, 14 + 23 = 37, taking v7.1.4 to v7.3.7.
+2. Update the version in this file, `docs/quick-start.html`, `package.json`, both version labels and the
+   local asset queries in `index.html`, and the `import-reader.mjs` query in
+   `app.js`. This helps returning users load the matching scripts and styles.
+3. Update the in-app instructions and [release history](CHANGELOG.md). Run
+   [the tests](#testing) and check the staged file list before pushing to `main`.
+4. After Pages deploys, check the version under the title, import a sample
+   schedule, edit a class and download each form using fictional data.
 
 ---
 
@@ -328,8 +326,8 @@ Then open <http://localhost:8000/> in your browser.
 
 1. Tick the form(s) you want: Class Attendance (816), Unsupervised Study (819), and/or
    Monitored Study (817). Any combination works.
-2. Enter the student name and institution. **e.g. UHMC** is a placeholder, not a prefilled value.
-3. Pick the month and year (default to the current month/year). The dropdown shows the
+2. Enter the student name and institution. Separate multiple schools with semicolons.
+3. Pick the month and a four-digit year from 2020 through 2100. The dropdown shows the
    FTW report period each month covers, and the start/end dates start on that full
    period — narrow them only for part of a period.
 4. Optionally add recurring work or other commitments under **Unavailable Times**.
@@ -341,14 +339,14 @@ Then open <http://localhost:8000/> in your browser.
    turn on **"Does this class meet in person or online at scheduled times?"** and enter its day(s) and start/end
    times. Online classes with no set meeting time: skip this — the tool handles them.
 6. If such a class meets for fewer hours than its credits, its row says so and offers
-   **"Include additional approved class hours"**. For online activities counted as class time,
+   **"Include additional approved class hours"** for activities counted as class time,
    such as recorded lectures. The note shows how many hours this adds before holidays.
-7. Optionally enable **Choose study times** per course. Choose a day/start, add slots
-   to split hours, and review **Scheduled study times** for the calculated end times.
-   Check the hours summary — it totals the selected dates after UH holiday adjustments.
-   Study matches attendance when space permits; unplaced hours appear in notices and
-   do not prevent generation. Review course-specific
-   breaks and closures yourself; those are not filtered automatically.
+7. To pick study times, turn on **Choose study times**. Enter the hours you want
+   for specific slots. Leave hours blank to share the remaining time. Review
+   **Scheduled study times** and compare a typical week with the report total.
+   Expand the weekly breakdown to check holidays and partial weeks. Check any
+   course-specific breaks yourself. If some hours cannot fit, you can still
+   download the entries that fit.
 8. Click **Generate & download selected forms**.
 9. Open each PDF in Adobe, review, sign (and have the monitor complete Section 1 of the
    817 if generated), and submit. If a period needed more rows than one form holds you
@@ -358,26 +356,20 @@ Then open <http://localhost:8000/> in your browser.
 
 ## Privacy
 
-Everything happens in the browser. No student data is uploaded, logged, or stored —
-there is no application backend. Only the appearance preference uses browser storage.
-Refreshing the page clears all form input.
+The tool reads schedules and fills forms in your browser. It saves only the
+appearance preference in browser storage. Refreshing clears your entries.
+Downloaded files stay on your device. Keep them somewhere private.
 
 ---
 
-## Developer note (optional)
+## Testing
 
-`_dev_test.js` runs the same `schedule.js` / `pdffill.js` logic in Node against the real
-blank PDFs to run the acceptance tests (all-async regression against `_dev_golden.json`,
-the mixed scheduled/async scenario, collision detection, odd evening hours, hours-panel
-consistency, per-class credits, two real 6- and 7-class student schedules with their
-decimal totals and Saturday rows, the `_continued` overflow split read back out of the
-filled PDFs, and the remainder switch being genuinely opt-in) — plus the report-period
-suite: the 2026 spans against FTW's published calendar, the Friday rule checked directly
-over 2024–2031, four- and five-week periods, the custom date clip, and a measurement of
-every value written into every generated PDF against the box it has to fit:
+For a quick overview, see the [v7.3.7 testing report](docs/v7.3.7.md#testing-report).
+To run the four regression suites locally, install the development dependency
+and run `npm test`. You can also run each suite separately.
 
 ```bash
-npm install pdf-lib
+npm install
 node _dev_test.js
 node _dev_holidays_test.js
 node _dev_scheduling_test.js
@@ -399,3 +391,10 @@ pattern** — which blocks, in what order, on which weekday, with which totals �
 departs from it. Only the span of dates and the time format are allowed to differ, which
 is exactly what the report-period and meridiem changes altered. Not needed to run or
 deploy the app.
+
+The import suite covers names and campuses, class boundaries, mixed meeting
+types, weekday labels and warnings about damaged text.
+
+For the separate local scenario collection, use the next unused `Test N` folder
+inside each numbered scenario (`01/Test 1`, `01/Test 2` and so on through `30`).
+Keep earlier runs intact. Shared reports, matrices and inventories go in `INFO`.

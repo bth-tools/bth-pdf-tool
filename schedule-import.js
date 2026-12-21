@@ -14,7 +14,7 @@
       const credit=/Credits\s*:\s*(\d+(?:\.\d+)?)/i.exec(chunk);
       // OCR can add a quote before CRN or omit the slash in When/Where.
       // Keep recovery within the labeled course block, not its calendar grid.
-      const campus=/Campus\s*:\s*([^\n]*?)(?=\s+['‘’`]*\s*CRN\s*:|\n|$)/i.exec(chunk);
+      const campus=/Campus[ \t]*:[ \t]*([^\n]*?)(?=[ \t]*['‘’`]*[ \t]*(?:CRN|Credits|When\s*\/?\s*Where|Start date|End date)\s*:|\n|$)/i.exec(chunk);
       const when=/When\s*\/?\s*Where\s*:\s*([\s\S]*?)(?=Credits\s*:|CRN\s*:|Start\s+date\s*:|End\s+date\s*:|$)/i.exec(chunk);
       // PDF text can put both labels on one line. Stop at the next label so
       // an end date cannot become a second component's start date.
@@ -28,7 +28,16 @@
         const detail=times.slice(c.index+c[0].length,j+1<components.length?components[j+1].index:times.length);
         const range=/\[([^\]]*)\]/g;let match,componentDates=[];
         while((match=range.exec(detail))){const pair=dates(match[1]);if(pair.length===2){componentDates=pair;break;}}
-        for(const day of c[1].toUpperCase().replace(/\s/g,'')){meetings.push({day:{U:0,M:1,T:2,W:3,R:4,F:5,S:6}[day],startMin:start,endMin:end,startDate:componentDates[0]||from[j]||from[0]||'',endDate:componentDates[1]||until[j]||until[0]||''});}});
+        // Keep the resolved dates for the parser's consumers. In the editor a
+        // shared range belongs to the course alone, so corrections propagate.
+        const shared=!componentDates.length && new Set(from).size<=1 && new Set(until).size<=1;
+        for(const day of c[1].toUpperCase().replace(/\s/g,'')){
+          const meeting={day:{U:0,M:1,T:2,W:3,R:4,F:5,S:6}[day],startMin:start,endMin:end,
+            startDate:componentDates[0]||from[j]||from[0]||'',endDate:componentDates[1]||until[j]||until[0]||''};
+          if(shared)meeting.usesCourseDates=true;
+          meetings.push(meeting);
+        }
+      });
       const hasTBA=/\bTBA\b/i.test(times);
       // No meetings means async, just as in manual entry. Damaged time-like
       // text warrants review, but does not change that default or block use.
@@ -50,8 +59,19 @@
     const names=[...new Set(candidates.filter(candidate=>/^[\p{L}\p{M}][\p{L}\p{M} .'’ʻ-]+$/u.test(candidate)&&candidate.split(/\s+/).length>=2&&
       !/^(?:generated|printed|schedule|my pathway|registration|semester|term|page|star|synthetic)\b/i.test(candidate)))];
     const name=names.length===1?names[0]:'';
-    const campuses=[...new Set(courses.map(c=>c.campus).filter(Boolean))];
-    return {name,institution:campuses.length===1?(campuses[0]==='Maui College'?'UH Maui College':'UH '+campuses[0]):'',courses,ocr:pages.some(p=>p.ocr),pages:pages.length};
+    // Keep source order without designating a home campus. Use a comparison
+    // key only for matching; keep the first spelling in the editable field.
+    const campuses=new Map();
+    for(const c of courses){
+      const label=c.campus.replace(/\s+/g,' ').trim();
+      if(!label || /^(?:TBA|N\/A|unknown)$/i.test(label))continue;
+      const key=label.normalize('NFD').replace(/\u0304/g,'').replace(/['‘’ʻ]/g,'')
+        .toLowerCase().replace(/^(?:uh|university of hawaii(?: at)?)\s+/,'');
+      const short=/^(?:manoa|hilo|west oahu|maui college)$/.test(key);
+      if(!campuses.has(key))campuses.set(key,short&&!/^(?:UH|University)\s/i.test(label)?'UH '+label:label);
+    }
+    const institutions=Array.from(campuses.values());
+    return {name,institution:institutions.join('; '),institutions,courses,ocr:pages.some(p=>p.ocr),pages:pages.length};
   }
   return {parse};
 });
