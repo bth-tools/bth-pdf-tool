@@ -15,18 +15,53 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-  <script src="theme.js?v=7.3.7"></script>
-  <link rel="stylesheet" href="styles.css?v=7.3.7" />
+  <script src="theme.js?v=7.4.0"></script>
+  <link rel="stylesheet" href="styles.css?v=7.4.0" />
 </head>
 <body>
+  <nav id="guide" aria-label="Quick Reference Guide" hidden>
+    <div class="guide-panels">
+      <section class="guide-panel">
+        <div class="guide-head">
+          <h2>Getting Started</h2>
+          <button type="button" class="guide-close" aria-label="Close guide" title="Close guide">&times;</button>
+        </div>
+        <ol></ol>
+      </section>
+      <section class="guide-panel">
+        <div class="guide-head"><h2>Classes &amp; Submission</h2></div>
+        <ol start="7"></ol>
+        <p class="guide-summary"></p>
+      </section>
+    </div>
+    <div class="guide-bar">
+      <div class="guide-current">
+        <button type="button" id="guideJump" title="Go to current section">
+          <span id="guideCount"></span>
+          <strong id="guideTitle"></strong>
+        </button>
+        <button type="button" class="guide-close" aria-label="Close guide" title="Close guide">&times;</button>
+      </div>
+      <p class="guide-summary"></p>
+      <div class="guide-actions">
+        <button type="button" id="guidePrev" aria-label="Previous instruction">&#8592;</button>
+        <button type="button" id="guideNext" aria-label="Next instruction">&#8594;</button>
+        <label class="guide-picker">All steps
+          <select id="guideSelect" aria-label="All steps"></select>
+        </label>
+        <button type="button" id="guideMore" aria-controls="guideDetails" aria-expanded="false">Details</button>
+      </div>
+    </div>
+  </nav>
+
   <main class="wrap">
     <header class="app-head">
       <h1>Bridge to Hope</h1>
-      <p class="app-version" aria-label="Version 7.3.7">v7.3.7</p>
+      <p class="app-version" aria-label="Version 7.4.0">v7.4.0</p>
       <p class="sub">First-To-Work attendance &amp; study-time auto-filler<br />
         <span class="muted">DHS 816 (class attendance), DHS 819 (unsupervised study) &amp; DHS 817 (monitored study)</span></p>
-      <button id="howToBtn" type="button" class="help-btn">How to use</button>
-      <label class="theme-picker" for="themeSelect">Appearance
+      <button id="howToBtn" type="button" class="help-btn" aria-expanded="false" aria-controls="guide">How to use</button>
+      <label class="theme-picker" data-step="1" for="themeSelect">Appearance
         <select id="themeSelect">
           <option value="system">System</option>
           <option value="light">Light</option>
@@ -35,7 +70,7 @@
       </label>
     </header>
 
-    <section class="card">
+    <section class="card" data-step="2">
       <h2>Forms to generate</h2>
       <p class="hint">Choose which form(s) to fill. You can pick any combination.</p>
       <div class="form-picker">
@@ -45,7 +80,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" data-step="3">
       <h2>Import a STAR schedule <span class="opt">(optional)</span></h2>
       <p class="hint">MyUH Services → STAR GPS Registration → current term → Print → Save as PDF.
         Choose that PDF below, review what was found, then add it to the form. Manual entry still works.</p>
@@ -55,7 +90,7 @@
       <div id="importReview" hidden></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-step="4">
       <h2>Student</h2>
       <div class="grid2">
         <label>Student name
@@ -69,7 +104,7 @@
       <p class="hint" id="institutionPrint" aria-live="polite" hidden></p>
     </section>
 
-    <section class="card">
+    <section class="card" data-step="5">
       <h2>Report period</h2>
       <div class="grid3">
         <label>Month
@@ -91,7 +126,7 @@
       <p id="dateError" class="class-error" role="alert" hidden></p>
     </section>
 
-    <section class="card">
+    <section class="card" data-step="6">
       <h2>Unavailable Times <span class="opt">(optional)</span></h2>
       <p class="hint">Add work hours or other times you cannot use for attendance or study.
         Selected weekdays repeat every week. Use <strong>Limit to dates</strong> for a single day or date range.
@@ -103,7 +138,7 @@
         as an end time, it means the end of the selected day.</p>
     </section>
 
-    <section class="card">
+    <section class="card" data-step="7">
       <h2>Classes</h2>
       <p class="hint">Add each class by course code and number, such as ENG 100.</p>
       <p class="hint">Enter the actual <strong>Credits</strong> for each class. For a class without set times,
@@ -113,7 +148,7 @@
       <p class="hint">Recurring UH observed holidays are skipped for classes with set meeting times,
         including their additional class hours. Async attendance and all study can use
         holidays. Spring break and other non-instructional days are not removed automatically.</p>
-      <details class="auto-scheduling">
+      <details class="auto-scheduling" data-step="8">
         <summary>Automatic scheduling</summary>
         <p class="hint">Automatic attendance and study times start at 8:00 a.m. by default.
           Adjust the start time to fit your schedule. Scheduled class meetings keep their entered times.</p>
@@ -129,7 +164,7 @@
       <button id="addClass" type="button" class="ghost">+ Add class</button>
     </section>
 
-    <section class="card hours-panel" id="hoursPanel">
+    <section class="card hours-panel" id="hoursPanel" data-step="11">
       <h2>Hours summary <span class="opt">(updates as you type)</span></h2>
       <p class="hint hp-note" id="hpNote">No forms are selected yet — select forms above to see
         what they'll document. If selected, they would document:</p>
@@ -166,7 +201,7 @@
         case manager or BTH Campus Contact.</p>
     </section>
 
-    <section class="card">
+    <section class="card" data-step="12">
       <h2>Generate</h2>
       <div class="gen-row">
         <button id="generate" type="button" class="primary">Generate &amp; download selected forms</button>
@@ -174,24 +209,35 @@
       <p id="status" class="status" role="status" aria-live="polite"></p>
     </section>
 
+    <section id="guideSigning" class="card" data-step="13" hidden>
+      <h2></h2>
+      <p></p>
+    </section>
+    <aside id="guideDetails" aria-labelledby="detailTitle" hidden>
+      <div class="guide-head">
+        <h3 id="detailTitle"></h3>
+        <button type="button" id="guideCollapse">Collapse</button>
+      </div>
+      <p></p>
+    </aside>
+
     <footer class="foot">
       <span>Runs entirely in your browser. Form data is never uploaded or saved.
         Only your appearance preference is saved on this device.</span>
     </footer>
   </main>
 
-  <div id="howToOverlay" class="modal-overlay" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="howToTitle">
-      <div class="modal-head">
-        <h2 id="howToTitle">Quick Reference Guide</h2>
-        <button id="howToClose" type="button" class="modal-close" aria-label="Close">&times;</button>
-      </div>
-      <ol class="guide-steps">
-        <li><strong>Choose your appearance</strong> — use System, Light, or Dark at the top.
+  <!-- One source for both panel and compact layouts. -->
+  <template id="guideContent">
+    <ol>
+      <li data-title="Choose your appearance" data-brief="Pick System, Light, or Dark. PDFs stay the same.">
+        <strong>Choose your appearance</strong> — use System, Light, or Dark at the top.
           This changes the screen only; your PDFs keep their original appearance.</li>
-        <li><strong>Pick your forms</strong> — check the ones you need (816, 817, and/or 819);
+      <li data-title="Pick your forms" data-brief="Check your BTH email for the forms you need.">
+        <strong>Pick your forms</strong> — check the ones you need (816, 817, and/or 819);
           your BTH email says which.</li>
-        <li><strong>Import a STAR schedule (optional)</strong> — in MyUH Services,
+      <li data-title="Import a STAR schedule (optional)" data-brief="Check every course before replacing your class list.">
+        <strong>Import a STAR schedule (optional)</strong> — in MyUH Services,
           open STAR GPS Registration, choose the current term, and Print → Save as PDF.
           Choose that file under <strong>Import a STAR schedule</strong>. Compare every course,
           credit, meeting time and date with the original, including whether any courses were missed.
@@ -199,35 +245,42 @@
           then select <strong>Use these classes</strong>.
           This replaces your class list; you can still edit everything before generating.
           Scanned pages use local text recognition and need extra care.</li>
-        <li><strong>Check your name and school.</strong> If you attend more than one school,
+      <li data-title="Check your name and school" data-brief="Separate multiple schools with semicolons.">
+        <strong>Check your name and school.</strong> If you attend more than one school,
           check the list from STAR or enter the names separated by semicolons.
           Each selected form uses the same list. Check that all your classes are included.</li>
-        <li><strong>Choose a month and a four-digit year from 2020 through 2100.</strong>
+      <li data-title="Choose your reporting period" data-brief="Pick a month and year. Friday decides which month a week counts toward.">
+        <strong>Choose a month and a four-digit year from 2020 through 2100.</strong>
           Each Sunday–Saturday week counts toward the month of its <strong>Friday</strong>.
           For example, September 2026 covers August 30 through September 26. Change the start
           or end date only if you need part of the period.</li>
-        <li><strong>Add unavailable times if needed</strong> — select the weekdays and start/end
+      <li data-title="Add unavailable times (optional)" data-brief="Block work or other commitments. Weekdays repeat unless limited by dates.">
+        <strong>Add unavailable times if needed</strong> — select the weekdays and start/end
           times for work or other commitments. Automatic async attendance, additional class hours,
           and study avoid these blocks. Use <strong>+ Add time</strong> for another period on the same selected days,
           or <strong>+ Add unavailable days</strong> for different days.
           Weekdays repeat every week unless you enter dates under <strong>Limit to dates</strong>.
           Enter First date for a single day, or add Last date for a range. These dates stay in place when you change the report month.
           Fixed class meetings stay as entered; automatic times update around them.</li>
-        <li><strong>Add your classes</strong> — enter each class code and its credits or review
+      <li data-title="Add your classes" data-brief="Check codes, credits and course dates.">
+        <strong>Add your classes</strong> — enter each class code and its credits or review
           the imported classes. Change <strong>Course dates</strong> to update all meetings that
           follow those dates. If a lab or other meeting runs for only part of the course, enter
           its own <strong>Meeting dates</strong>. These limits stay in place when you
           change the report month. Study times are calculated by the tool, not extracted from STAR.</li>
-        <li><strong>Set class times if needed</strong> — turn on “Does this class meet in person or
+      <li data-title="Set class times" data-brief="Enter fixed meetings or leave async attendance on automatic.">
+        <strong>Set class times if needed</strong> — turn on “Does this class meet in person or
           online at scheduled times?” and enter its days and times. Leave it off for async classes.
           Expand <strong>Automatic scheduling</strong> to change the default 8:00 a.m. start
           for automatic attendance and study times. Expand <strong>Automatic attendance</strong>
           under an async class to set its own Monday and Wednesday times.</li>
-        <li><strong>Enter the full meeting time.</strong> A one-credit lab that meets for three
+      <li data-title="Enter full meeting times" data-brief="Include the whole lab. Add extra hours only if approved.">
+        <strong>Enter the full meeting time.</strong> A one-credit lab that meets for three
           hours records three hours of attendance. If a class meets for fewer hours than its
           credits, choose <strong>Include additional approved class hours</strong> only for
           approved activities such as recorded lectures.</li>
-        <li><strong>Choose study times only if needed</strong> — turn on the option under a class
+      <li data-title="Choose study times (optional)" data-brief="Set preferred slots or let the tool schedule study.">
+        <strong>Choose study times only if needed</strong> — turn on the option under a class
           and choose a day and start time. One slot gets the full weekly study allowance. Add another
           time with <strong>+ Add study time</strong>. Enter Hours for any specific durations.
           Blank rows split the balance evenly. When requests exceed the weekly allowance,
@@ -236,7 +289,8 @@
           Correct or clear any highlighted Hours before downloading study forms.
           The tool calculates end times and can move study around conflicts within the week.
           Check <strong>Scheduled study times</strong> under the class.</li>
-        <li><strong>Check the hours summary</strong> — it shows exactly what the forms will
+      <li data-title="Check the hours summary" data-brief="Compare weekly totals with the report and check notices.">
+        <strong>Check the hours summary</strong> — it shows exactly what the forms will
           document for the selected dates before you generate them. Compare a typical full week
           with <strong>View totals by week</strong> to see how dates and holidays affect the hours.
           Study is limited to recorded
@@ -245,19 +299,21 @@
           can use holidays. If hours cannot fit, the notice lists the unplaced hours; you can still generate forms with recorded hours.
           Empty forms are not downloaded. If course dates fall outside the selected report period, the summary explains why there are no hours.
           Spring break, other non-instructional days, and one-off closures are not filtered.</li>
-        <li><strong>Generate &amp; download selected forms.</strong> If you change an entry afterward,
+      <li data-title="Generate and download" data-brief="Download again after edits. Keep all continued files.">
+        <strong>Generate &amp; download selected forms.</strong> If you change an entry afterward,
           generate again to get the corrected files. Include any files marked “_continued”
           when you submit your forms.</li>
-        <li><strong>Open each PDF</strong> in a reader that lets you sign (like Adobe Acrobat
+      <li data-title="Sign and submit your PDFs" data-brief="Open and sign each PDF, then send it to BTH.">
+        <strong>Open each PDF</strong> in a reader that lets you sign (like Adobe Acrobat
           Reader or Mac Preview), sign it, and send it to BTH as usual.</li>
-      </ol>
-    </div>
-  </div>
+    </ol>
+  </template>
 
   <script src="lib/pdf-lib.min.js"></script>
-  <script src="schedule.js?v=7.3.7"></script>
-  <script src="pdffill.js?v=7.3.7"></script>
-  <script src="schedule-import.js?v=7.3.7"></script>
-  <script src="app.js?v=7.3.7"></script>
+  <script src="schedule.js?v=7.4.0"></script>
+  <script src="pdffill.js?v=7.4.0"></script>
+  <script src="schedule-import.js?v=7.4.0"></script>
+  <script src="guide.js?v=7.4.0"></script>
+  <script src="app.js?v=7.4.0"></script>
 </body>
 </html>

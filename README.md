@@ -1,8 +1,8 @@
 # Bridge to Hope — DHS Hours Auto-Filler
 
-[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v7.3.7** ·
+[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v7.4.0** ·
 [Student quick start](https://bth-tools.github.io/bth-pdf-tool/docs/quick-start.html) ·
-[23 changes and test results](docs/v7.3.7.md) · [Release history](CHANGELOG.md)
+[Interactive guide and test results](docs/v7.4.0.md) · [Release history](CHANGELOG.md)
 
 Bridge to Hope helps student parents prepare First-To-Work attendance and study
 forms. Enter your classes once or import a STAR schedule. You can correct a
@@ -23,6 +23,24 @@ Use **Appearance → System, Light, or Dark** at the top of the page. System fol
 the device's color preference. Light and Dark are remembered on this browser;
 if browser storage is blocked, the choice still works for the current page.
 The theme affects the screen only, not the generated PDFs.
+
+## Keep instructions beside your work
+
+Select **How to use** to open the Quick Reference Guide. You can still import a
+schedule, fill in the form and download your PDFs. The guide follows the field
+you’re using. The numbers are shortcuts, so you can work in any order.
+
+- Select a numbered heading to go to its section. For a class, the guide returns
+  to the last class you worked on while the guide was open.
+- Select the **ⓘ** beside a heading to read the full instructions in the form.
+  Choose **Collapse** to put them away.
+- In a smaller window, use the arrows, **All steps** or the current heading
+  in the top bar to move around. **Details** opens the same full instructions.
+- Choose **×** or **Hide guide** to close it. Escape also works outside controls
+  that need that key for their own menus or pickers. Your entries stay in place.
+
+The guide starts closed each time you load the tool. Opening a step never
+selects a form, changes attendance settings or starts a download.
 
 ---
 
@@ -252,6 +270,7 @@ generate a new copy before signing. The previous download stays as it was.
 index.html                 the page
 styles.css                 styling
 app.js                     UI wiring
+guide.js                   optional Quick Reference Guide and section navigation
 theme.js                   appearance settings
 manifest.webmanifest       app installation and icons in icons/
 schedule-import.js         STAR course and campus parsing
@@ -311,7 +330,7 @@ the complete `lib/` and `icons/` directories and all three blank forms.
 Keep filled forms, student schedules and local test evidence out of Git.
 
 1. Count each distinct change a user can see once. Every ten changes carry into
-   the middle digit. For this release, 14 + 23 = 37, taking v7.1.4 to v7.3.7.
+   the middle digit. The three guide changes take v7.3.7 to v7.4.0 (37 + 3 = 40).
 2. Update the version in this file, `docs/quick-start.html`, `package.json`, both version labels and the
    local asset queries in `index.html`, and the `import-reader.mjs` query in
    `app.js`. This helps returning users load the matching scripts and styles.
@@ -364,7 +383,7 @@ Downloaded files stay on your device. Keep them somewhere private.
 
 ## Testing
 
-For a quick overview, see the [v7.3.7 testing report](docs/v7.3.7.md#testing-report).
+See the [v7.4.0 testing report](docs/v7.4.0.md#testing).
 To run the four regression suites locally, install the development dependency
 and run `npm test`. You can also run each suite separately.
 
@@ -374,9 +393,16 @@ node _dev_test.js
 node _dev_holidays_test.js
 node _dev_scheduling_test.js
 node _dev_import_test.js
-# Run all suites:
+# Run the four Node suites:
 npm test
 ```
+
+For the separate browser regression test, run `node _dev_guide_test.js`
+with Chrome installed and `playwright` available on the Node module path.
+You can use an existing development installation via `NODE_PATH`. Set
+`BTH_BROWSER=msedge` to use Edge. This test serves project files directly
+to the browser through Playwright, imports a synthetic STAR PDF and verifies
+downloads. The deployed tool has no Playwright dependency.
 
 The holiday suite checks published 2026/2027 dates and per-class weekly equality,
 holiday exclusions, async retention, overlaps, and a/p formatting across every

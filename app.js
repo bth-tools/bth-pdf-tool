@@ -56,9 +56,7 @@
     hpClassRow: $("hpClassRow"), hpClassVal: $("hpClassVal"),
     hpStudyRow: $("hpStudyRow"), hpStudyVal: $("hpStudyVal"),
     hpTotalLabel: $("hpTotalLabel"), hpTotalVal: $("hpTotalVal"),
-    hpWeekVal: $("hpWeekVal"), hpWeeks: $("hpWeeks"),
-    howToBtn: $("howToBtn"), howToOverlay: $("howToOverlay"),
-    howToClose: $("howToClose")
+    hpWeekVal: $("hpWeekVal"), hpWeeks: $("hpWeeks")
   };
 
   // Each blank PDF is downloaded once and kept, so repeat generates are quick.
@@ -377,21 +375,22 @@
       creditOpts += '<option value="' + n + '">' + n + "</option>";
     });
     item.innerHTML =
-      '<div class="class-row">' +
+      '<div class="class-row" data-step="7">' +
         '<label class="field-code"><span class="field-caption">Class code</span><input class="c-code" type="text" placeholder="e.g. ACC 201" autocomplete="off" /></label>' +
         '<label class="field-credits"><span class="field-caption">Credits</span><select class="c-credits">' + creditOpts + "</select></label>" +
         '<button class="del" type="button" title="Remove class">×</button>' +
       "</div>" +
-      '<label class="check meets-line">' +
+      '<label class="check meets-line" data-step="8">' +
         '<input class="c-meets" type="checkbox" /> Does this class meet in person or online at scheduled times?' +
       "</label>" +
-      '<details class="async-times"><summary>Automatic attendance</summary>' +
+      '<details class="async-times" data-step="8"><summary>Automatic attendance</summary>' +
         '<p class="hint">Leave both times blank to use credits. Setting a time replaces that schedule with a block on both Monday and Wednesday. The default block lasts 90 minutes. Times may move around conflicts.</p>' +
         '<div class="time-options"><label>Starts<input class="c-start" type="time" /></label>' +
         '<label>Ends<input class="c-end" type="time" /></label>' +
         '<button class="ghost reset-times" type="button">Use automatic times</button></div></details>';
     var meetings = imported ? imported.editor : addMeetingEditor(item, []);
     if (imported) item.appendChild(meetings);
+    meetings.dataset.step = "9"; // During import review the same editor belongs to step 3.
     meetings.insertAdjacentHTML("beforeend",
         '<div class="remainder" hidden>' +
           '<p class="remainder-note"></p>' +
@@ -405,19 +404,19 @@
       item.querySelector(".c-end").value = "";
       refreshPlaceholders();
     });
-    item.insertAdjacentHTML("beforeend", '<label class="check meets-line"><input class="c-custom-study" type="checkbox" /> Choose study times</label>'+
-      '<div class="custom-study" hidden><p class="hint">Choose a day and start time; the end is calculated. One time gets the full weekly study allowance. '+
+    item.insertAdjacentHTML("beforeend", '<label class="check meets-line" data-step="10"><input class="c-custom-study" type="checkbox" /> Choose study times</label>'+
+      '<div class="custom-study" data-step="10" hidden><p class="hint">Choose a day and start time; the end is calculated. One time gets the full weekly study allowance. '+
       'Enter Hours for specific durations. Blank rows split the remaining time evenly. If requests exceed attendance, earlier rows get priority. '+
       'If a preferred time cannot fit, study moves to another available opening in the same week.</p><div class="study-slots"></div>'+
       '<button type="button" class="ghost small add-study">+ Add study time</button></div>'+
-      '<details class="study-preview"><summary>Scheduled study times</summary><div class="study-preview-content hint"></div></details>');
+      '<details class="study-preview" data-step="10"><summary>Scheduled study times</summary><div class="study-preview-content hint"></div></details>');
     item.querySelector(".c-custom-study").addEventListener("change",function(){
       item.querySelector(".custom-study").hidden=!this.checked;
       if(this.checked&&!item.querySelector(".study-slot"))addStudySlot(item);
       refreshPlaceholders();
     });
     item.querySelector(".add-study").addEventListener("click",function(){addStudySlot(item);refreshPlaceholders();});
-    item.insertAdjacentHTML("beforeend", '<details class="course-dates"><summary>Course dates (optional)</summary><p class="hint">Retained when you switch report months. Attendance and study stay within these dates.</p><div class="grid2"><label>Course starts<input class="c-from" type="date" /></label><label>Course ends<input class="c-until" type="date" /></label></div></details>');
+    item.insertAdjacentHTML("beforeend", '<details class="course-dates" data-step="7"><summary>Course dates (optional)</summary><p class="hint">Retained when you switch report months. Attendance and study stay within these dates.</p><div class="grid2"><label>Course starts<input class="c-from" type="date" /></label><label>Course ends<input class="c-until" type="date" /></label></div></details>');
     item.querySelector(".c-code").value = code || "";
     item.querySelector(".c-credits").value = String(imported ? Number(imported.credits.value) : Sched.DEFAULT_CREDITS);
     if (imported) {
@@ -872,61 +871,13 @@
       } else {
         setStatus("Done. " + noun + " downloaded. Sign them in Adobe after opening." + schedulingNote, schedulingNote ? "warn" : "ok");
       }
+      el.status.dispatchEvent(new Event("formsready"));
     } catch (e) {
       console.error(e);
       setStatus("Error: " + e.message, "err");
     } finally {
       el.generate.disabled = false;
     }
-  }
-
-  /* ========================= THE "HOW TO USE" WINDOW ========================
-   * The pop-up behind the "How to use" button. Closes on Escape or on a click
-   * outside it, and keeps keyboard focus inside while it is open so it can be
-   * used without a mouse.
-   */
-
-  function setupHowTo() {
-    var overlay = el.howToOverlay;
-    var dialog = overlay.querySelector(".modal");
-
-    function focusable() {
-      return Array.prototype.slice.call(
-        dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
-      ).filter(function (n) { return !n.disabled && n.offsetParent !== null; });
-    }
-
-    function onKeydown(e) {
-      if (e.key === "Escape") { close(); return; }
-      if (e.key !== "Tab") return;
-      // Focus trap.
-      var items = focusable();
-      if (!items.length) return;
-      var first = items[0], last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault(); last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault(); first.focus();
-      }
-    }
-
-    function open() {
-      overlay.hidden = false;
-      document.addEventListener("keydown", onKeydown);
-      el.howToClose.focus();
-    }
-
-    function close() {
-      overlay.hidden = true;
-      document.removeEventListener("keydown", onKeydown);
-      el.howToBtn.focus();
-    }
-
-    el.howToBtn.addEventListener("click", open);
-    el.howToClose.addEventListener("click", close);
-    overlay.addEventListener("click", function (e) {
-      if (e.target === overlay) close(); // click outside the dialog
-    });
   }
 
   function setupImport() {
@@ -940,7 +891,7 @@
       var file=fileInput.files[0];if(!file)return;
       review.replaceChildren();review.hidden=true;fileInput.disabled=true;
       try {
-        var reader=await import("./import-reader.mjs?v=7.3.7");
+        var reader=await import("./import-reader.mjs?v=7.4.0");
         var result=await reader.readSchedule(file,function(message){status.textContent=message;});
         if(!result.courses.length)throw new Error("No supported course entries were found. Try the STAR print view, or enter your classes manually.");
         status.textContent="Found "+result.courses.length+" courses across "+result.pages+" pages."+(result.ocr?" Scanned text was recognized: check every field against the original.":" Review before using this information.");
@@ -1035,7 +986,6 @@
       n.addEventListener("change", function () { markEdited(); renderHoursPanel(); });
     });
     el.generate.addEventListener("click", generate);
-    setupHowTo();
     setupImport();
 
     // Fetch the blank PDFs now so the first Generate is instant, and so a

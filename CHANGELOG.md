@@ -1,5 +1,15 @@
 # Release notes
 
+## v7.4.0 — December 26, 2026
+
+1. Keep **How to use** open while you work. Two panels, one panel or a compact
+   bar fit the available window. The full instructions open beside the fields.
+2. The guide highlights the step that matches your current field or section.
+3. Select a step to jump to that part of the form, including settings for the
+   last class you edited. The signing step leaves your files and email alone.
+
+[Guide behavior and testing](docs/v7.4.0.md)
+
 ## v7.3.7 — December 21, 2026
 
 You can correct a STAR schedule after importing it, list more than one school
