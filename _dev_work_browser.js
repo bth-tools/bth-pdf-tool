@@ -220,10 +220,11 @@ async function run(browser,url) {
     await p.evaluate(z=>{document.documentElement.style.zoom=z;},zoom);
     const layout=await p.evaluate(()=>[
       document.documentElement.scrollWidth<=innerWidth+1,workReview.scrollWidth<=workReview.clientWidth+1,
+      workReview.getBoundingClientRect().top>=0&&workReview.getBoundingClientRect().bottom<=innerHeight+1,
       [...workReview.querySelectorAll("input,select")].every(input=>input.labels.length>0),
       [...calendar.querySelectorAll("button")].every(b=>!!b.textContent)
     ]);
-    assert.deepEqual(layout,[true,true,true,true],"Width "+width+" at "+zoom);
+    assert.deepEqual(layout,[true,true,true,true,true],"Width "+width+" at "+zoom);
   }
   await p.keyboard.press("Escape");assert(await $("#workReview").isHidden());assert(await $("#guide").isVisible());
   await p.setViewportSize({width:1440,height:900});

@@ -827,13 +827,30 @@
       var input=document.createElement("input");input.type=type || "text";input.value=value == null ? "" : value;
       wrap.appendChild(input);host.appendChild(wrap);return input;
     }
-    fileInput.addEventListener("change",async function(){
-      var file=fileInput.files[0];if(!file)return;
-      if(originalUrl)URL.revokeObjectURL(originalUrl);
-      review.replaceChildren();review.hidden=true;fileInput.disabled=true;
+    window.BTHUpload(fileInput,$("importStar"),status,async function(files,finish){
+      if(files.length!==1)return finish("Choose just one STAR registration PDF and try again.");
+      const file=files[0];
+      if(!/\.pdf$/i.test(file.name)||file.size>30*1024*1024)return finish("Choose a STAR PDF up to 30 MB and try again.");
+      const controller=new AbortController();
+      const cancel=document.createElement("button");cancel.className="ghost";cancel.type="button";
+      cancel.textContent="Cancel STAR import";
+      function close(message){
+        controller.abort();
+        if(originalUrl)URL.revokeObjectURL(originalUrl);
+        originalUrl=null;
+        review.onkeydown=null;
+        review.hidden=true;review.replaceChildren();
+        finish(message);
+      }
+      cancel.onclick=()=>close("STAR import canceled.");
+      review.onkeydown=e=>{if(e.key==="Escape")cancel.click();};
+      review.replaceChildren(cancel);review.hidden=false;cancel.focus();
       try {
-        var reader=await import("./import-reader.mjs?v=8.0.0");
-        var result=await reader.readSchedule(file,function(message){status.textContent=message;});
+        const reader=await import("./import-reader.mjs?v=8.1.0");
+        const result=await reader.readSchedule(file,message=>{
+          if(!controller.signal.aborted)status.textContent=message;
+        },controller.signal);
+        controller.signal.throwIfAborted();
         if(!result.courses.length)throw new Error("No supported course entries were found. Try the STAR print view, or enter your classes manually.");
         status.textContent="Found "+result.courses.length+" courses across "+result.pages+" pages."+(result.ocr?" Scanned text was recognized: check every field against the original.":" Review before using this information.");
         originalUrl=URL.createObjectURL(file);
@@ -878,8 +895,14 @@
         var apply=document.createElement("button");apply.type="button";apply.className="primary";apply.textContent="Use these classes";review.appendChild(apply);
         var note=document.createElement("p");note.className="hint";note.textContent="Adds to your classes. Commitments, report month and form selection are kept. You can edit all imported information before generating.";review.appendChild(note);
         var issue=document.createElement("p");issue.className="class-error";issue.hidden=true;issue.setAttribute("role","alert");review.appendChild(issue);
+        if(work.mismatch(result.name)){
+          issue.hidden=false;
+          issue.textContent="This STAR registration appears to belong to another student. Check the name and use a separate session.";
+        }
         apply.addEventListener("click",function(){
           var error=!confirmed.checked?"Check the review box after comparing with your schedule.":"";
+          if(work.mismatch(result.name)||work.mismatch(name.value))
+            error="This registration and the current student do not match. Check the original or start a separate session.";
           const additions=entries.filter(e=>!e.match()||e.include.checked);
           additions.forEach(function(e){if(!e.code.value.trim()||![1,2,3,4].includes(Number(e.credits.value)))error="Each course needs a code and 1–4 credits.";
             if(e.from.value&&e.until.value&&e.from.value>e.until.value)error="A course start date is after its end date.";});
@@ -892,28 +915,17 @@
           showInstitutionPrint();
           additions.forEach(function(e){addClassRow(e.code.value.trim(),e);});
           refreshPlaceholders();
-          URL.revokeObjectURL(originalUrl);originalUrl=null;
-          review.hidden=true;
-          review.replaceChildren();
-          fileInput.value="";
+          close();
           status.textContent="Added "+additions.length+" "+(additions.length===1?"course":"courses")+". Kept existing classes. Check any matching course codes. Additional approved hours start off for new courses. ";
           var jump=document.createElement("a");
           jump.href="#classList";jump.textContent="Edit classes";
           status.appendChild(jump);
         });
-        const cancel=document.createElement("button");cancel.className="ghost";cancel.type="button";
-        cancel.textContent="Cancel STAR import";
-        cancel.onclick=()=>{
-          URL.revokeObjectURL(originalUrl);originalUrl=null;
-          review.hidden=true;review.replaceChildren();fileInput.value="";status.textContent="STAR import canceled.";fileInput.focus();
-        };
         review.append(cancel);
-        review.hidden=false;
+        name.focus();
       }catch(error){
-        fileInput.value="";
-        status.textContent=error.name==="PasswordException"?"Unlock the PDF and retry.":"Could not read classes. Try a readable STAR print PDF (12 pages, 30 MB maximum) or enter classes manually.";
+        if(!controller.signal.aborted)close(error.name==="PasswordException"?"Unlock the PDF and retry.":"Could not read classes. Try a readable STAR print PDF (12 pages, 30 MB maximum) or enter classes manually.");
       }
-      finally{fileInput.disabled=false;}
     });
   }
 

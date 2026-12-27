@@ -1,8 +1,8 @@
 # Bridge to Hope — DHS Hours Auto-Filler
 
-[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v8.0.0** ·
+[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v8.1.0** ·
 [Student quick start](https://bth-tools.github.io/bth-pdf-tool/docs/quick-start.html) ·
-[Guide and testing notes](docs/v8.0.0.md) · [Release history](CHANGELOG.md)
+[Guide and testing notes](docs/note-import.md) · [Release history](CHANGELOG.md)
 
 Bridge to Hope helps student parents prepare First-To-Work attendance and study
 forms. Enter your classes once or import a STAR schedule. You can correct a
@@ -47,7 +47,7 @@ selects a form, changes attendance settings or starts a download.
 ## Import a STAR schedule (optional)
 
 In **MyUH Services → STAR GPS Registration**, select the current term, then
-**Print → Save as PDF**. Choose that PDF in **Import a STAR schedule**, above Student.
+**Print → Save as PDF**. Drop one PDF or choose it in **Import a STAR schedule**, above Student.
 Review the name, institution, course codes, credits, meeting times and date ranges.
 Compare the course count with the original too. Check any extraction notices,
 check the review box, then select **Use these classes**.
@@ -151,7 +151,22 @@ still generates the selected PDFs. It does not enforce a 20- or 30-hour target.
 
 ### Work & Other Commitments
 
-**Import Work Schedule** opens one file picker. Select both halves of the month,
+Drop schedules or notes on **Choose files**, or activate it with Enter or Space.
+You can use a note alone, with schedules or before importing STAR. **Paste a note**
+opens the same review. Try “I babysit Tuesdays from 2 pm to 5 pm.” Compare
+each suggestion to the source. Check type, time blocks, the next-day box and
+the scope of repeating entries. A blank first or last date leaves that side
+unbounded. Exclude anything you do not want to apply. Remove or split an entry,
+add missing details and verify uncertain readings before confirming.
+
+Only **Work** contributes to work totals. **Other commitments** also reserve time.
+Notes never establish pay-period coverage. Study and course information stays in
+review. Enter preferences under each class, leaving the hours blank for automatic
+allocation. Check workshop dates and approval separately. If a file names a
+different student, cancel and check the originals. Start a fresh session for
+another student. Unnamed notes cannot be matched automatically.
+
+For payroll, select both halves of the month,
 even if they use different formats. A later import works too. Choose the same job
 for both files or name a different job. On a shared roster, select your name.
 Compare the original lines, dates, split shifts and hours with the source. Choose
@@ -166,8 +181,13 @@ a recurring shift. For the same job and date, identical shifts in a repeated
 day are skipped. For differences, keep the current hours, replace the entire
 day, or add only the new shifts. Check the proposed totals before confirming.
 
-The local reader accepts PDF (including scans), JPEG, PNG, WebP, CSV, .xlsx and
-.xls. Use the phone's camera if the file chooser offers it. For best results,
+The local reader accepts PDF (including scans), JPEG, PNG, WebP, CSV, .xlsx,
+.xls, Word .docx and UTF-8 .txt. Save old .doc files as .docx first.
+An embedded Word image needs a separate photo or manual entry.
+For a scan, open **Compare with original**, correct the recognized text and
+select **Re-read corrected text**. This rebuilds the suggestions for that file.
+Check them again. Unreadable text never proves that a day is free.
+Use the phone's camera if the file chooser offers it. For best results,
 use a clear upright image or a table with Date, Start and End, a four-digit
 year and explicit AM/PM or 24-hour times. Spreadsheet formulas, links and error
 cells need manual review. Check handwritten times, breaks and faint pages
@@ -310,6 +330,10 @@ schedule-import.js         STAR course and campus parsing
 import-reader.mjs          local document and image reading, OCR
 work.js                    date resolution, exceptions and interval unions
 commitments.js             job editor, dated calendar and conflict actions
+upload.js                  shared picker, drag and drop, keyboard and busy states
+word-note.mjs              bounded Word document reader
+note-import.mjs            local note interpretation
+note-review.mjs            recurring entries, dated exceptions and duplicate checks
 work-import.mjs            payroll, roster, CSV and table parsing
 work-review.mjs            review and reconciliation before confirmation
 sheet-reader.js            isolated workbook worker using lib/sheets/
@@ -423,7 +447,7 @@ Downloaded files stay on your device. Keep them somewhere private.
 
 ## Testing
 
-See the [v8.0.0 verification notes](docs/v8.0.0.md) and [previous guide evidence](docs/v7.4.0.md#testing).
+See the [v8.1.0 workflow checks](docs/note-import.md), [v8.0.0 verification notes](docs/v8.0.0.md) and [previous guide evidence](docs/v7.4.0.md#testing).
 To run the five regression suites locally, install the development dependency
 and run `npm test`. You can also run each suite separately.
 
@@ -438,7 +462,11 @@ node _dev_work_test.js
 npm test
 ```
 
-For both browser suites, run `npm run test:browser` (or `node _dev_guide_test.js` and `node _dev_work_browser.js`)
+Run `npm run test:notes` for upload, note and local recognition checks. Set
+`BTH_KIT` to an external unpacked workflow kit to include the three student
+workflows and December exception test. [Test notes and limitations](docs/note-import.md).
+
+For the guide and payroll browser suites, run `npm run test:browser` (or `node _dev_guide_test.js` and `node _dev_work_browser.js`)
 with Chrome installed and `playwright` available on the Node module path.
 You can use an existing development installation via `NODE_PATH`. Set
 `BTH_BROWSER=msedge` to use Edge. This test serves project files directly

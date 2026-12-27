@@ -178,7 +178,7 @@ async function run(browser) {
   await page.selectOption("#month", "8");
   for (const key of ["816", "817", "819"]) await click("#form" + key);
   await page.setInputFiles("#scheduleFile", await schedule());
-  await page.waitForFunction(() => !importReview.hidden || importStatus.textContent.includes("could not finish"));
+  await page.waitForFunction(() => importReview.querySelector(".import-course") || importStatus.textContent.includes("Could not"));
   assert.equal(await find(".import-course").count(), 2, await find("#importStatus").textContent());
   await page.fill("#importReview .m-end", "11:00");
   await check(3);

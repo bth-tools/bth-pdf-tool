@@ -15,8 +15,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-  <script src="theme.js?v=8.0.0"></script>
-  <link rel="stylesheet" href="styles.css?v=8.0.0" />
+  <script src="theme.js?v=8.1.0"></script>
+  <link rel="stylesheet" href="styles.css?v=8.1.0" />
 </head>
 <body>
   <nav id="guide" aria-label="Quick Reference Guide" hidden>
@@ -57,7 +57,7 @@
   <main class="wrap">
     <header class="app-head">
       <h1>Bridge to Hope</h1>
-      <p class="app-version" aria-label="Version 8.0.0">v8.0.0</p>
+      <p class="app-version" aria-label="Version 8.1.0">v8.1.0</p>
       <p class="sub">First-To-Work attendance &amp; study-time auto-filler<br />
         <span class="muted">DHS 816 (class attendance), DHS 819 (unsupervised study) &amp; DHS 817 (monitored study)</span></p>
       <button id="howToBtn" type="button" class="help-btn" aria-expanded="false" aria-controls="guide">How to use</button>
@@ -84,7 +84,12 @@
       <h2>Import a STAR schedule <span class="opt">(optional)</span></h2>
       <p class="hint">MyUH Services → STAR GPS Registration → current term → Print → Save as PDF.
         Choose that PDF below, review what was found, then add it to the form. Manual entry still works.</p>
-      <label class="import-file">Schedule PDF<input id="scheduleFile" type="file" accept="application/pdf,.pdf" /></label>
+      <button type="button" id="importStar" class="file-drop" aria-controls="scheduleFile" aria-describedby="scheduleFileLimits">
+        <span>Drop your STAR registration PDF here or</span>
+        <span class="choose">Choose a file</span>
+        <small id="scheduleFileLimits">One PDF · Up to 12 pages and 30 MB</small>
+      </button>
+      <input id="scheduleFile" type="file" hidden aria-labelledby="importStar" accept="application/pdf,.pdf" />
       <p class="hint">Read on this device. The schedule is not sent to a server. Scanned pages take longer and need careful review.</p>
       <p id="importStatus" role="status" class="hint"></p>
       <div id="importReview" hidden></div>
@@ -129,13 +134,23 @@
     <section class="card" data-step="6">
       <h2>Work &amp; Other Commitments <span class="opt">(optional)</span></h2>
       <p class="hint">Add work or other times when you can’t attend class or study.</p>
+      <button type="button" id="importWork" class="file-drop" aria-controls="workFiles" aria-describedby="workFilesLimits">
+        <span>Drop schedules or notes here or</span>
+        <span class="choose">Choose files</span>
+        <small id="workFilesLimits">PDF (up to 60 pages), JPEG, PNG, WebP, CSV, XLSX, XLS, DOCX or TXT · 30 MB per file</small>
+      </button>
+      <input id="workFiles" type="file" hidden multiple aria-labelledby="importWork" accept=".pdf,.csv,.xlsx,.xls,.jpg,.jpeg,.png,.webp,.docx,.txt,image/*" />
+      <p class="hint">Choose both pay periods together, include a note, or use a note alone. On phones you can choose a photo or use the camera if available. Files stay on this device.</p>
+      <details id="pasteNote"><summary>Paste a note</summary>
+        <label>Schedules or times you can’t study
+          <textarea id="noteText" rows="3" maxlength="60000" autocomplete="off" spellcheck="false"></textarea>
+        </label>
+        <button type="button" id="reviewNote" class="ghost">Review note</button>
+      </details>
       <div class="work-actions">
-        <button type="button" class="ghost" id="importWork">Import Work Schedule</button>
-        <input id="workFiles" type="file" multiple hidden aria-label="Work schedules" accept=".pdf,.csv,.xlsx,.xls,.jpg,.jpeg,.png,.webp,image/*" />
         <button type="button" class="ghost" id="addUnavailable">Add recurring schedule</button>
         <button type="button" class="ghost" id="addDates">Add specific dates</button>
       </div>
-      <p class="hint">Select both pay periods together. PDF, JPEG, PNG, WebP, CSV or Excel. On phones, choose a photo or use the camera if available.</p>
       <p id="workStatus" role="status" class="hint"></p>
       <button type="button" id="undoWork" hidden class="ghost">Undo last change</button>
       <div id="schedules"></div>
@@ -147,7 +162,7 @@
         <div id="dayDetails" tabindex="-1"></div>
       </details>
       <dialog id="workReview" aria-labelledby="reviewTitle">
-        <div class="review-head"><h2 id="reviewTitle">Review work schedules</h2>
+        <div class="review-head"><h2 id="reviewTitle">Review schedules and notes</h2>
         <button class="ghost" type="button" id="cancelWork">Cancel import</button></div>
         <p role="status" id="readProgress"></p>
         <div id="reviewContent"></div>
@@ -258,7 +273,7 @@
       <li data-title="Import a STAR schedule (optional)" data-brief="Check every course before adding it to your class list.">
         <strong>Import a STAR schedule (optional)</strong> — in MyUH Services,
           open STAR GPS Registration, choose the current term, and Print → Save as PDF.
-          Choose that file under <strong>Import a STAR schedule</strong>. Compare every course,
+          Drop or choose that file under <strong>Import a STAR schedule</strong>. Compare every course,
           credit, meeting time and date with the original, including whether any courses were missed.
           Correct any meeting days and times here or in Classes. Check any extraction notices,
           then select <strong>Use these classes</strong>.
@@ -273,8 +288,9 @@
           Each Sunday–Saturday week counts toward the month of its <strong>Friday</strong>.
           For example, September 2026 covers August 30 through September 26. Change the start
           or end date only if you need part of the period.</li>
-      <li data-title="Work &amp; other commitments" data-brief="Import both pay periods or enter hours. Select a date to change one shift or day.">
-        <strong>Import Work Schedule</strong> accepts both timesheets together. Check the job, your name, dates, source totals and flagged rows before confirming.
+      <li data-title="Work &amp; other commitments" data-brief="Import schedules or notes. Select a date to change one shift or day.">
+        Drop or choose both timesheets together, a note alone or a mix. You can also paste a note.
+        Compare recognized text with the original and re-read corrections. Check recurring dates, separate work from other obligations and resolve or exclude unclear items. Enter preferences under each class’s study settings. Review course activities separately. Check the job, your name, dates, source totals and flagged rows before confirming.
         Or choose <strong>Add recurring schedule</strong> for weekly or alternate weeks, and <strong>Add specific dates</strong> for appointments.
         In the <a href="#actualDates">FTW calendar</a>, select Friday and <strong>Replace hours for this date</strong> to swap both 8–10 a.m. and 4–6 p.m. for 1–5 p.m.
         Add more dates in the same edit. <strong>Add another shift</strong> keeps existing hours.
@@ -327,12 +343,13 @@
   </template>
 
   <script src="lib/pdf-lib.min.js"></script>
-  <script src="work.js?v=8.0.0"></script>
-  <script src="schedule.js?v=8.0.0"></script>
-  <script src="pdffill.js?v=8.0.0"></script>
-  <script src="schedule-import.js?v=8.0.0"></script>
-  <script src="guide.js?v=8.0.0"></script>
-  <script src="commitments.js?v=8.0.0"></script>
-  <script src="app.js?v=8.0.0"></script>
+  <script src="work.js?v=8.1.0"></script>
+  <script src="schedule.js?v=8.1.0"></script>
+  <script src="pdffill.js?v=8.1.0"></script>
+  <script src="schedule-import.js?v=8.1.0"></script>
+  <script src="guide.js?v=8.1.0"></script>
+  <script src="upload.js?v=8.1.0"></script>
+  <script src="commitments.js?v=8.1.0"></script>
+  <script src="app.js?v=8.1.0"></script>
 </body>
 </html>

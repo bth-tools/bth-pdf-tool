@@ -90,5 +90,8 @@
     }
     return gaps;
   }
-  return {local,iso,validDate,offset,range,validBlock,regular,original,actual,correct,union,minutes,resolve,gaps};
+  function identity(value) {
+    return (value||"").normalize("NFKC").toLowerCase().replace(/^([^,]+),\s*(.+)$/,"$2 $1").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  }
+  return {identity,local,iso,validDate,offset,range,validBlock,regular,original,actual,correct,union,minutes,resolve,gaps};
 });

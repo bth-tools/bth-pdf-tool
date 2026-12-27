@@ -83,7 +83,8 @@ window.BTHCommitments=function(refresh,config) {
       return from;
     }
     const plus=button(host,"Add another date or range",()=>add("").focus());
-    add(initial||"");
+    if(Array.isArray(initial)&&initial.length)initial.forEach(add);
+    else add(initial||"");
     return ()=>{
       const dates=new Set();
       for(const line of list.children) {
@@ -320,20 +321,29 @@ window.BTHCommitments=function(refresh,config) {
     }
     showDay();
   }
-  $("importWork").onclick=()=>{
-    if(!editor.hidden){focus(editor.querySelector("input,button"));return;}
-    $("workFiles").click();
-  };
-  $("workFiles").onchange=async event=>{
-    const files=[...event.target.files];event.target.value="";
-    if(!files.length)return;
+  function mismatch(name) {
+    const key=W.identity(name);
+    return !!key && [W.identity($("name").value),...rules.map(r=>r.owner)].some(n=>n&&n!==key);
+  }
+  const submit=window.BTHUpload($("workFiles"),$("importWork"),$("workStatus"),async (files,finish)=>{
     try {
-      const {review}=await import("./work-review.mjs?v=8.0.0");
-      await review(files,rules,config(),{el,button,note,field,clocks,select,span,times,hrs,newId,save,focus});
+      const {review}=await import("./work-review.mjs?v=8.1.0");
+      await review(files,rules,config(),{el,button,note,field,clocks,select,span,times,hrs,newId,save,focus,finish,datesPicker,summary});
     } catch {
       if($("workReview").open)$("cancelWork").click();
+      finish();
       $("workStatus").textContent="Could not load this review. Retry with fewer files or enter the hours manually.";
     }
+  },()=>{
+    if(!editor.hidden){focus(editor.querySelector("input,button"));return false;}
+    return true;
+  });
+  $("reviewNote").onclick=()=>{
+    const box=$("noteText");
+    if(!box.value.trim()){box.focus();return;}
+    if(!editor.hidden||$("importWork").disabled)return submit([]);
+    submit([new File([box.value],"Pasted note.txt",{type:"text/plain"})]);
+    box.value="";
   };
-  return {rules:()=>rules,render};
+  return {rules:()=>rules,render,mismatch};
 };

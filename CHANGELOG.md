@@ -1,5 +1,12 @@
 # Release notes
 
+## v8.1.0 — December 27, 2026
+
+- Drop files or use the same keyboard-accessible picker in STAR and Work & Other Commitments.
+- Read DOCX and UTF-8 notes, paste text or correct a local image reading. Review work and other restrictions separately from study preferences and course information.
+- Check weekly patterns, dated exceptions, report totals and conflicts. Keep existing corrections when reimporting matching entries. Warn on different student names.
+- [Workflow checks and limitations](docs/note-import.md)
+
 ## v8.0.0 — December 26, 2026
 
 - Import multiple work files in one review. Check employee names, dates,
