@@ -15,8 +15,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-  <script src="theme.js?v=7.4.0"></script>
-  <link rel="stylesheet" href="styles.css?v=7.4.0" />
+  <script src="theme.js?v=8.0.0"></script>
+  <link rel="stylesheet" href="styles.css?v=8.0.0" />
 </head>
 <body>
   <nav id="guide" aria-label="Quick Reference Guide" hidden>
@@ -57,7 +57,7 @@
   <main class="wrap">
     <header class="app-head">
       <h1>Bridge to Hope</h1>
-      <p class="app-version" aria-label="Version 7.4.0">v7.4.0</p>
+      <p class="app-version" aria-label="Version 8.0.0">v8.0.0</p>
       <p class="sub">First-To-Work attendance &amp; study-time auto-filler<br />
         <span class="muted">DHS 816 (class attendance), DHS 819 (unsupervised study) &amp; DHS 817 (monitored study)</span></p>
       <button id="howToBtn" type="button" class="help-btn" aria-expanded="false" aria-controls="guide">How to use</button>
@@ -127,15 +127,31 @@
     </section>
 
     <section class="card" data-step="6">
-      <h2>Unavailable Times <span class="opt">(optional)</span></h2>
-      <p class="hint">Add work hours or other times you cannot use for attendance or study.
-        Selected weekdays repeat every week. Use <strong>Limit to dates</strong> for a single day or date range.
-        Automatic times update around these blocks. Leave this empty if you do not need it.</p>
-      <div id="unavailableList"></div>
-      <button id="addUnavailable" type="button" class="ghost">+ Add unavailable days</button>
-      <p class="hint">For an overnight shift, use two entries: for example, Monday 10:00 p.m.–midnight
-        and Tuesday midnight–6:00 a.m. Choose 12:00 a.m. (00:00) for midnight;
-        as an end time, it means the end of the selected day.</p>
+      <h2>Work &amp; Other Commitments <span class="opt">(optional)</span></h2>
+      <p class="hint">Add work or other times when you can’t attend class or study.</p>
+      <div class="work-actions">
+        <button type="button" class="ghost" id="importWork">Import Work Schedule</button>
+        <input id="workFiles" type="file" multiple hidden aria-label="Work schedules" accept=".pdf,.csv,.xlsx,.xls,.jpg,.jpeg,.png,.webp,image/*" />
+        <button type="button" class="ghost" id="addUnavailable">Add recurring schedule</button>
+        <button type="button" class="ghost" id="addDates">Add specific dates</button>
+      </div>
+      <p class="hint">Select both pay periods together. PDF, JPEG, PNG, WebP, CSV or Excel. On phones, choose a photo or use the camera if available.</p>
+      <p id="workStatus" role="status" class="hint"></p>
+      <button type="button" id="undoWork" hidden class="ghost">Undo last change</button>
+      <div id="schedules"></div>
+      <div id="workEditor" hidden></div>
+      <details id="actualDates">
+        <summary>Review &amp; edit the FTW calendar</summary>
+        <p class="hint">Choose a date to replace all shifts for one job, add a shift or mark a day off. Flexible attendance and study are estimates. Check them against your actual activity.</p>
+        <div id="calendar"></div>
+        <div id="dayDetails" tabindex="-1"></div>
+      </details>
+      <dialog id="workReview" aria-labelledby="reviewTitle">
+        <div class="review-head"><h2 id="reviewTitle">Review work schedules</h2>
+        <button class="ghost" type="button" id="cancelWork">Cancel import</button></div>
+        <p role="status" id="readProgress"></p>
+        <div id="reviewContent"></div>
+      </dialog>
     </section>
 
     <section class="card" data-step="7">
@@ -159,6 +175,7 @@
       </div>
       </details>
 
+      <button class="ghost" type="button" hidden id="returnDate">Return to selected date</button>
       <div id="classList"></div>
       <p id="classError" class="class-error" role="alert" hidden></p>
       <button id="addClass" type="button" class="ghost">+ Add class</button>
@@ -194,6 +211,8 @@
         <summary>View totals by week</summary>
         <div class="hours-lines" id="hpWeeks"></div>
       </details>
+      <div id="overlaps" role="status"></div>
+      <a href="#actualDates">Review dated activity and work</a>
       <div id="scheduleNotices" class="class-error" role="status" hidden></div>
       <p class="hint">A typical week assumes all classes are in session. The period total uses the
         dates and hours on the forms, including holiday adjustments.
@@ -236,14 +255,14 @@
       <li data-title="Pick your forms" data-brief="Check your BTH email for the forms you need.">
         <strong>Pick your forms</strong> — check the ones you need (816, 817, and/or 819);
           your BTH email says which.</li>
-      <li data-title="Import a STAR schedule (optional)" data-brief="Check every course before replacing your class list.">
+      <li data-title="Import a STAR schedule (optional)" data-brief="Check every course before adding it to your class list.">
         <strong>Import a STAR schedule (optional)</strong> — in MyUH Services,
           open STAR GPS Registration, choose the current term, and Print → Save as PDF.
           Choose that file under <strong>Import a STAR schedule</strong>. Compare every course,
           credit, meeting time and date with the original, including whether any courses were missed.
           Correct any meeting days and times here or in Classes. Check any extraction notices,
           then select <strong>Use these classes</strong>.
-          This replaces your class list; you can still edit everything before generating.
+          Existing classes stay in place. For a matching code, select the extra section only if you need both.
           Scanned pages use local text recognition and need extra care.</li>
       <li data-title="Check your name and school" data-brief="Separate multiple schools with semicolons.">
         <strong>Check your name and school.</strong> If you attend more than one school,
@@ -254,14 +273,12 @@
           Each Sunday–Saturday week counts toward the month of its <strong>Friday</strong>.
           For example, September 2026 covers August 30 through September 26. Change the start
           or end date only if you need part of the period.</li>
-      <li data-title="Add unavailable times (optional)" data-brief="Block work or other commitments. Weekdays repeat unless limited by dates.">
-        <strong>Add unavailable times if needed</strong> — select the weekdays and start/end
-          times for work or other commitments. Automatic async attendance, additional class hours,
-          and study avoid these blocks. Use <strong>+ Add time</strong> for another period on the same selected days,
-          or <strong>+ Add unavailable days</strong> for different days.
-          Weekdays repeat every week unless you enter dates under <strong>Limit to dates</strong>.
-          Enter First date for a single day, or add Last date for a range. These dates stay in place when you change the report month.
-          Fixed class meetings stay as entered; automatic times update around them.</li>
+      <li data-title="Work &amp; other commitments" data-brief="Import both pay periods or enter hours. Select a date to change one shift or day.">
+        <strong>Import Work Schedule</strong> accepts both timesheets together. Check the job, your name, dates, source totals and flagged rows before confirming.
+        Or choose <strong>Add recurring schedule</strong> for weekly or alternate weeks, and <strong>Add specific dates</strong> for appointments.
+        In the <a href="#actualDates">FTW calendar</a>, select Friday and <strong>Replace hours for this date</strong> to swap both 8–10 a.m. and 4–6 p.m. for 1–5 p.m.
+        Add more dates in the same edit. <strong>Add another shift</strong> keeps existing hours.
+        Mark a day off or restore the original hours for just that job. For overnight work check the next-day end.</li>
       <li data-title="Add your classes" data-brief="Check codes, credits and course dates.">
         <strong>Add your classes</strong> — enter each class code and its credits or review
           the imported classes. Change <strong>Course dates</strong> to update all meetings that
@@ -293,7 +310,7 @@
         <strong>Check the hours summary</strong> — it shows exactly what the forms will
           document for the selected dates before you generate them. Compare a typical full week
           with <strong>View totals by week</strong> to see how dates and holidays affect the hours.
-          Study is limited to recorded
+          Check the <a href="#actualDates">FTW calendar</a> and resolve any overlaps with fixed meetings. Work hours never appear on the forms. Study is limited to recorded
           attendance per class and FTW week, including additional class hours selected.
           UH observed holidays are skipped for set-time attendance. Async attendance and all study
           can use holidays. If hours cannot fit, the notice lists the unplaced hours; you can still generate forms with recorded hours.
@@ -310,10 +327,12 @@
   </template>
 
   <script src="lib/pdf-lib.min.js"></script>
-  <script src="schedule.js?v=7.4.0"></script>
-  <script src="pdffill.js?v=7.4.0"></script>
-  <script src="schedule-import.js?v=7.4.0"></script>
-  <script src="guide.js?v=7.4.0"></script>
-  <script src="app.js?v=7.4.0"></script>
+  <script src="work.js?v=8.0.0"></script>
+  <script src="schedule.js?v=8.0.0"></script>
+  <script src="pdffill.js?v=8.0.0"></script>
+  <script src="schedule-import.js?v=8.0.0"></script>
+  <script src="guide.js?v=8.0.0"></script>
+  <script src="commitments.js?v=8.0.0"></script>
+  <script src="app.js?v=8.0.0"></script>
 </body>
 </html>

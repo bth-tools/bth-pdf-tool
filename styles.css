@@ -284,20 +284,15 @@ button { font: inherit; cursor: pointer; }
 }
 
 /* Optional scheduling controls remain out of the default entry path. */
-.unavailable-row, .custom-study { padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; }
-.unavailable-row fieldset { display: flex; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; margin: 0 0 12px; }
-.unavailable-row legend { font-size: .85rem; margin-bottom: 8px; }
+#workEditor, .custom-study { padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; }
+#workEditor fieldset { display: flex; flex-wrap: wrap; gap: 12px; border: 0; padding: 0; margin: 0 0 12px; }
+#workEditor legend { font-size: .85rem; margin-bottom: 8px; }
 .time-options { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
 .time-options label { flex: 1 1 150px; min-width: 0; font-size: .85rem; }
 .time-options input, .time-options select { width: 100%; }
 .s-hours[aria-invalid="true"] { border-color: var(--warn); background: var(--warn-bg); }
 .study-hours-error { flex-basis: 100%; }
 .time-options .remove-time { margin: 0; }
-.unavailable-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.unavailable-actions button { margin: 0; }
-@media (max-width: 420px) {
-  .unavailable-time label { flex-basis: 100%; }
-}
 .study-preview { margin: 8px 2px 18px; font-size: .85rem; }
 .study-preview summary { cursor: pointer; color: var(--brand); }
 .study-preview-content { max-height: 220px; overflow: auto; line-height: 1.7; }
@@ -309,9 +304,9 @@ button { font: inherit; cursor: pointer; }
 .import-course { border: 1px solid var(--line); padding: 12px; border-radius: 8px; margin: 12px 0; }
 .import-course pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
 .import-confirm { margin: 16px 0; }
-.course-dates, .meeting-dates, .unavailable-dates { margin: 8px 0; font-size: .85rem; }
+.course-dates, .meeting-dates { margin: 8px 0; font-size: .85rem; }
 .meeting-dates { grid-column: 1 / -1; }
-.course-dates summary, .meeting-dates summary, .unavailable-dates summary { cursor: pointer; color: var(--brand); }
+.course-dates summary, .meeting-dates summary { cursor: pointer; color: var(--brand); }
 #importReview > .grid2 { margin: 12px 0; }
 
 /* Guide panels live in the margins. Only the compact bar takes up space
@@ -564,3 +559,58 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .guide-panel li, .guide-number { transition: background-color .15s, border-color .15s; }
 }
+
+/* Session calendar, shift editor and import review */
+[hidden] { display:none !important; }
+#workEditor, #workReview, #schedules, #actualDates, #overlaps { overflow-wrap:anywhere; }
+#workEditor h3, #dayDetails h3, #workReview h3 { font-size:1rem; margin:.5rem 0; }
+#workEditor fieldset { margin-top:.8rem; }
+#workEditor label, #workReview label, .work-actions > * { min-width:0; }
+#workEditor input, #workReview input { min-width:0; max-width:100%; }
+.work-actions, .review-head { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; margin:.65rem 0; }
+.work-actions button, #actualDates button.ghost, #workReview button.ghost, #workEditor button.ghost {
+  margin:0; font-size:.85rem; padding:.55rem .65rem; border-style:solid; max-width:100%;
+}
+.work-actions .primary { width:auto; font-size:.9rem; padding:.65rem; }
+#importWork { background:var(--brand); color:var(--button-ink); font-weight:600; }
+#actualDates summary, #schedules summary, #workReview summary { color:var(--brand-dark); cursor:pointer; margin:.7rem 0; font-size:.92rem; }
+#actualDates > summary { font-weight:600; }
+#actualDates a, .wrap a { color:var(--brand-dark); }
+.job-summary, .review-file { margin:.8rem 0; padding:.75rem; border-radius:.55rem; border:1px solid var(--line); }
+.job-summary .work-actions, .review-file { font-size:.88rem; }
+.week-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin-top:.75rem; }
+.date-cell { text-align:left; padding:.38rem; border-radius:.4rem; border:1px solid var(--line); background:var(--field); color:var(--ink); font-size:.79rem; display:flex; flex-direction:column; gap:.2rem; }
+.date-cell:hover, .date-cell[aria-pressed=true] { border-color:var(--brand); background:var(--hover); }
+.date-cell[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--brand); }
+.date-cell.outside { background:var(--code-bg); }
+.date-cell small { font-size:.72rem; }
+.work-tag { color:var(--ok); font-weight:600; }
+.other-tag { color:var(--warn); }
+.edu-tag { color:var(--brand-dark); }
+.week-totals { text-align:right; font-size:.8rem; margin:.35rem 0; }
+#dayDetails:focus { outline:2px solid var(--brand); outline-offset:3px; }
+#dayDetails:not(:empty) { margin-top:1rem; }
+#workReview { width:min(48rem,96vw); background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:.65rem; max-height:92dvh; padding:0 1rem 1rem; }
+#workReview::backdrop { background:rgb(0 0 0 / .42); }
+.review-head { position:sticky; top:0; background:var(--card); z-index:2; justify-content:space-between; padding:.7rem 0; margin:0; border-bottom:1px solid var(--line); }
+.review-head h2 { margin:0; }
+.review-row { border-top:1px solid var(--line); padding:.5rem 0; margin-top:.6rem; }
+.review-row .time-options, .shift { margin:.45rem 0; }
+.review-row .shift label, .shift label.check { flex:1 1 8rem; }
+.time-options label.check input { width:auto; }
+.review-row .work-actions > label { flex:1 1 9rem; }
+.review-row.flag { border-left:3px solid var(--warn); padding-left:.6rem; }
+.review-row.excluded { background:var(--code-bg); }
+#workReview .hint, #workEditor .hint { color:var(--ink); }
+@media(max-width:42rem) {
+  .week-grid { grid-template-columns:minmax(0,1fr); }
+  .date-cell { flex-flow:row wrap; align-items:center; gap:.35rem; padding:.65rem; min-height:44px; }
+  .week-totals { text-align:left; }
+  #workReview .grid2, #workEditor .grid2 { grid-template-columns:minmax(0,1fr); }
+  .review-head { position:static; }
+}
+
+.compare-source summary { cursor:pointer; color:var(--brand-dark); }
+.source-view { max-height:48dvh; overflow:auto; }
+.source-view canvas { width:100%; display:block; }
+.source-view canvas.enlarged { width:auto; max-width:none; }

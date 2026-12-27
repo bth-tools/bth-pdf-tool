@@ -132,6 +132,11 @@ async function run(browser) {
   assert.equal(await find(".wrap input:checked").count(), 0);
   assert.equal(downloads.length, 0);
   console.log("PASS: scrolling, hover/focus priority, 13 destinations and full instructions");
+  await find(".guide-info").nth(5).click();
+  await click('#guideDetails a[href="#actualDates"]');
+  assert(await find("#actualDates").evaluate(el=>el.open));
+  await click("#actualDates summary");
+  await click("#guideCollapse");
   await click("#addUnavailable");
   await click(".add-unavailable-time");
   await find(".u-start").last().fill("13:00");

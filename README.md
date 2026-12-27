@@ -1,8 +1,8 @@
 # Bridge to Hope — DHS Hours Auto-Filler
 
-[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v7.4.0** ·
+[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v8.0.0** ·
 [Student quick start](https://bth-tools.github.io/bth-pdf-tool/docs/quick-start.html) ·
-[Interactive guide and test results](docs/v7.4.0.md) · [Release history](CHANGELOG.md)
+[Guide and testing notes](docs/v8.0.0.md) · [Release history](CHANGELOG.md)
 
 Bridge to Hope helps student parents prepare First-To-Work attendance and study
 forms. Enter your classes once or import a STAR schedule. You can correct a
@@ -61,7 +61,7 @@ Meetings marked **Uses course dates** follow changes to **Course dates** automat
 Separate meeting ranges, such as a lab that starts later, remain visible and apply
 within the course dates. Clear both **Meeting dates** to use the course range again.
 
-Import replaces the class list after confirmation. Report month, unavailable times and
+Import adds to your class list. Matching course codes are skipped unless you choose another section. Report month, commitments and
 form selections remain. Additional approved hours start off. A course without extracted
 meeting days/times defaults to async, including TBA/ONLINE. Mixed scheduled/TBA components do not
 automatically receive extra attendance. Study and automatic async times come from the
@@ -149,20 +149,53 @@ limited to actual recorded attendance per class, per FTW week, after date clippi
 If time is insufficient, the tool records what fits, lists unplaced hours, and
 still generates the selected PDFs. It does not enforce a 20- or 30-hour target.
 
-### Unavailable times and custom study
+### Work & Other Commitments
 
-The optional **Unavailable Times** section appears before Classes. Select one or
-more weekdays and enter start/end times for recurring work or other commitments.
-The clocks match scheduled class meetings. Use **+ Add time** for another period
-on the same selected days; every period in that group applies to all of those days.
-Use **+ Add unavailable days** when a different day selection is needed. Remove
-one time independently, or remove the group's days and all its times together.
-Automatic async attendance, additional class hours, and all study avoid these
-intervals. Enter an overnight shift as two blocks: Monday 10 p.m.–midnight, then
-Tuesday midnight–6 a.m., for example. Choose 12:00 a.m. (`00:00`) for midnight;
-as an end time, it means the end of the selected day, preserving the former `24:00` endpoint.
-Fixed meetings remain as entered; automatic attendance and study update around them.
-Incomplete meeting times are omitted with a notice. Valid meetings still count.
+**Import Work Schedule** opens one file picker. Select both halves of the month,
+even if they use different formats. A later import works too. Choose the same job
+for both files or name a different job. On a shared roster, select your name.
+Compare the original lines, dates, split shifts and hours with the source. Choose
+**Show only flagged rows** to find uncertain readings. Enter missing shifts, then
+choose **Use shift** or **Exclude** for each unresolved row. Check any control
+total difference before confirming. **Cancel import** discards the whole review.
+
+A pay period can span two FTW reports. The preview compares source hours before
+applying the report dates. All confirmed dates stay available in this tab.
+Missing coverage may mean you need another file. An empty cell never cancels
+a recurring shift. For the same job and date, identical shifts in a repeated
+day are skipped. For differences, keep the current hours, replace the entire
+day, or add only the new shifts. Check the proposed totals before confirming.
+
+The local reader accepts PDF (including scans), JPEG, PNG, WebP, CSV, .xlsx and
+.xls. Use the phone's camera if the file chooser offers it. For best results,
+use a clear upright image or a table with Date, Start and End, a four-digit
+year and explicit AM/PM or 24-hour times. Spreadsheet formulas, links and error
+cells need manual review. Check handwritten times, breaks and faint pages
+against the original. The tool cannot reliably infer times from a daily total.
+See [reader limits and examples](docs/v8.0.0.md).
+
+**Manual entry** works without files. Give each job or other commitment a label.
+Use **Add recurring schedule** for weekdays. Add separate blocks for 8–10 a.m.
+and 4–6 p.m. Optional dates limit repetition. Every other week uses the
+Sunday–Saturday week containing your anchor date. **Add specific dates** accepts
+a date, several dates, ranges or a combination. Select **Ends next day** for
+10 p.m. to midnight or to 6 a.m. Edit an overnight shift on its starting date.
+
+**Changed just this Friday?** Open the FTW calendar and select Friday. Under
+that job choose **Replace hours for this date**, enter 1–5 p.m. and apply.
+Both regular shifts disappear for that date. Add Monday in the same edit if
+needed. **Add another shift** keeps current hours. **Mark day off** clears that
+job for the date. **Restore regular hours** clears the correction. Recurring
+edits keep dated overrides. Undo the last saved change or cancel an open edit.
+
+The calendar shows all classes and study, including estimates. Weekly work
+totals combine overlapping jobs once. Your selected forms determine the
+education totals in Hours summary. Work and other commitments never print.
+Fixed meetings stay where entered. Use the overlap notice to edit either entry
+or continue downloading with the fixed times unchanged. Flexible attendance,
+additional hours and study use the remaining openings within each FTW week.
+
+### Custom study
 
 **Choose study times** is off by default on each course. One preferred day/start
 receives the whole weekly allowance, with its end calculated automatically.
@@ -274,7 +307,12 @@ guide.js                   optional Quick Reference Guide and section navigation
 theme.js                   appearance settings
 manifest.webmanifest       app installation and icons in icons/
 schedule-import.js         STAR course and campus parsing
-import-reader.mjs          local PDF text extraction and OCR
+import-reader.mjs          local document and image reading, OCR
+work.js                    date resolution, exceptions and interval unions
+commitments.js             job editor, dated calendar and conflict actions
+work-import.mjs            payroll, roster, CSV and table parsing
+work-review.mjs            review and reconciliation before confirmation
+sheet-reader.js            isolated workbook worker using lib/sheets/
 lib/pdfjs/ and lib/ocr/    bundled readers, workers and language data
 schedule.js                date/schedule/formatting logic
 pdffill.js                 fills the AcroForm fields with pdf-lib
@@ -306,6 +344,8 @@ versions do.
 ---
 
 ## Running locally
+
+For an app-only loopback preview, run `node _dev_server.js` and open the address it prints. Stop with Ctrl+C.
 
 Because the app **fetches** the blank PDFs, opening `index.html` directly with `file://`
 will be blocked by the browser. Serve the folder over HTTP instead:
@@ -349,7 +389,7 @@ Keep filled forms, student schedules and local test evidence out of Git.
 3. Pick the month and a four-digit year from 2020 through 2100. The dropdown shows the
    FTW report period each month covers, and the start/end dates start on that full
    period — narrow them only for part of a period.
-4. Optionally add recurring work or other commitments under **Unavailable Times**.
+4. Optionally add recurring work or other commitments under **Work & Other Commitments**.
    Then add each class by course code and number, such as ENG 100. Automatic attendance
    and study times start at **8:00 a.m.**; expand **Automatic scheduling** to adjust
    that start time. Scheduled meetings keep their entered times. Leave **Credits** on 3 unless a class
@@ -383,8 +423,8 @@ Downloaded files stay on your device. Keep them somewhere private.
 
 ## Testing
 
-See the [v7.4.0 testing report](docs/v7.4.0.md#testing).
-To run the four regression suites locally, install the development dependency
+See the [v8.0.0 verification notes](docs/v8.0.0.md) and [previous guide evidence](docs/v7.4.0.md#testing).
+To run the five regression suites locally, install the development dependency
 and run `npm test`. You can also run each suite separately.
 
 ```bash
@@ -393,11 +433,12 @@ node _dev_test.js
 node _dev_holidays_test.js
 node _dev_scheduling_test.js
 node _dev_import_test.js
-# Run the four Node suites:
+node _dev_work_test.js
+# Run the five Node suites:
 npm test
 ```
 
-For the separate browser regression test, run `node _dev_guide_test.js`
+For both browser suites, run `npm run test:browser` (or `node _dev_guide_test.js` and `node _dev_work_browser.js`)
 with Chrome installed and `playwright` available on the Node module path.
 You can use an existing development installation via `NODE_PATH`. Set
 `BTH_BROWSER=msedge` to use Edge. This test serves project files directly
@@ -411,7 +452,7 @@ month from 2020 to 2100, plus partial ranges and insufficient-space partial outp
 The scheduling suite covers unavailable intervals, split/custom study, holiday study,
 fragmented gaps, partial output, 120 varied workloads, and editable PDF readback.
 
-The PDF suite writes filled PDFs to `_dev_out/` for inspection. `_dev_golden.json` is a snapshot of
+The PDF suite writes filled PDFs to `_dev_out/v8/` for inspection. `_dev_golden.json` is a snapshot of
 the original tool's output for all-async configs; the suite fails if the **weekly
 pattern** — which blocks, in what order, on which weekday, with which totals — ever
 departs from it. Only the span of dates and the time format are allowed to differ, which

@@ -33,9 +33,9 @@
  * printed with a compact meridiem (8:00a, 1:30p) so screen and paper agree.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.BTHSchedule = factory();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./work.js"));
+  else root.BTHSchedule = factory(root.BTHWork);
+})(typeof self !== "undefined" ? self : this, function (Work) {
   "use strict";
 
   var MONTHS = [
@@ -725,6 +725,7 @@
           date: j === 0 ? formatDateWithDay(date) : "",
           code: b.code,
           classIndex: b.classIndex,
+          startMin:b.startMin, endMin:b.endMin, fixed:!!b.scheduled && !b.remainder,
           start: formatTime(b.startMin),
           end: formatTime(b.endMin),
           total: formatTotal(mins),
@@ -843,7 +844,7 @@
 
   // Plan within one FTW week. Existing templates supply preferred positions;
   // unavailable intervals are hard boundaries for all movable activities.
-  function planWeek(config, seed, dates) {
+  function planWeek(config, seed, dates, calendar) {
     var classes = config.classes || [], warnings = [], shortfalls = [];
     var att = [[], [], [], [], [], [], []], study = [[], [], [], [], [], [], []];
     var blocked = [[], [], [], [], [], [], []], available = {};
@@ -865,6 +866,9 @@
       // of that weekday or to the undated template used for placeholders.
       if(!limited||(date&&date!==true&&inDates(date,{startDate:b.startDate,endDate:b.endDate||b.startDate})))
         blocked[b.day].push(b);
+    });
+    if (dates) dates.forEach(function(date) {
+      blocked[date.getDay()].push(...calendar[toISODate(date)].blocked);
     });
     function inDates(date, entry) {
       if (date === true) return true;
@@ -1038,17 +1042,31 @@
 
   function datedRows(config, tmpl, period, from, until) {
     var attendanceRows=[],studyRows=[],warnings=[],shortfalls=[];
+    var calendar=Work.resolve(config.commitments||[],period.startISO,period.endISO);
+    var conflicts=[], seen=new Set();
     var dates=qualifyingDates(period,[0,1,2,3,4,5,6],from,until),weeks={};
     dates.forEach(function(date){var key=dayNumber(weekStart(date));(weeks[key] || (weeks[key]=[])).push(date);});
     var seed=legacyWeekTemplate(config);
     Object.keys(weeks).sort(function(a,b){return Number(a)-Number(b);}).forEach(function(key){
-      var weekDates=weeks[key],plan=planWeek(config,seed,weekDates);
+      var weekDates=weeks[key],plan=planWeek(config,seed,weekDates,calendar);
       attendanceRows=attendanceRows.concat(buildRowsFromTemplate(weekDates,plan.attendance));
       studyRows=studyRows.concat(buildRowsFromTemplate(weekDates,plan.study));
       plan.warnings.forEach(function(w){if(warnings.indexOf(w)<0)warnings.push(w);});
       plan.shortfalls.forEach(function(s){shortfalls.push(Object.assign({week:formatDate(weekStart(weekDates[0]))},s));});
     });
-    return {error:null,attendanceRows:attendanceRows,studyRows:studyRows,warnings:warnings,shortfalls:shortfalls};
+    for (var row of attendanceRows) {
+      if (!row.fixed) continue;
+      var date=toISODate(row.dateObj);
+      for (var entry of calendar[date].entries) {
+        var overlap=Math.min(row.endMin,entry.endMin)-Math.max(row.startMin,entry.startMin);
+        var key=JSON.stringify([date,row.classIndex,row.startMin,row.endMin,entry.id,entry.startMin,entry.endMin]);
+        if (overlap>0 && !seen.has(key)) {
+          seen.add(key);
+          conflicts.push({date:date,meeting:row,entry:entry,minutes:overlap});
+        }
+      }
+    }
+    return {error:null,calendar:calendar,conflicts:conflicts,attendanceRows:attendanceRows,studyRows:studyRows,warnings:warnings,shortfalls:shortfalls};
   }
 
   /* ========================= THE ONE ENTRY POINT ============================
@@ -1090,6 +1108,8 @@
     return {
       error: null,
       template: tmpl,
+      calendar: dated.calendar,
+      conflicts: dated.conflicts,
       warnings: dated.warnings,
       shortfalls: dated.shortfalls,
       period: period,

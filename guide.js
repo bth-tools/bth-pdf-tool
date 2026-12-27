@@ -107,13 +107,13 @@
     navigate(number, true);
   }
 
-  // Re-resolve on every jump. Import replaces all the class nodes, and
+  // Re-resolve on every jump. Imports can change the class list, and
   // deleting a class or changing attendance can invalidate a previous target.
   function destination(number) {
     const section = form.querySelector('section[data-step="' + number + '"]');
     if (number === 1) return form.querySelector(".theme-picker");
     if (number < 7 || number > 10) return section;
-    const item = classes.contains(recentClass) ? recentClass : classes.firstElementChild;
+    const item = classes.contains(recentClass) ? recentClass : classes.querySelector(".class-item");
     if (!item) {
       hint.textContent = "Use + Add class or import a STAR schedule to enter class information.";
       byId("addClass").before(hint);
@@ -309,7 +309,7 @@
     window.addEventListener("resize", fit, { signal });
     window.visualViewport?.addEventListener("resize", updateBar, { signal });
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing &&
+      if (event.key === "Escape" && !document.querySelector("dialog[open]") && !event.defaultPrevented && !event.isComposing &&
           !event.target.matches('select, input[type="date"], input[type="time"], input[type="file"]')) close();
     }, { signal });
     // Font enlargement may change the rendered heights without a window resize.
@@ -322,7 +322,7 @@
     const edits = new MutationObserver(() => {
       if (!details.isConnected) collapse();
       if (recentClass && !recentClass.isConnected) recentClass = null;
-      if (classes.firstElementChild) hint.remove();
+      if (classes.querySelector(".class-item")) hint.remove();
     });
     edits.observe(classes, { childList: true });
     signal.addEventListener("abort", () => { bar.disconnect(); edits.disconnect(); });

@@ -1,5 +1,18 @@
 # Release notes
 
+## v8.0.0 — December 26, 2026
+
+- Import multiple work files in one review. Check employee names, dates,
+  source totals, missing coverage, duplicate shifts and revisions.
+- Enter recurring schedules, every-other-week shifts and dated commitments.
+  Replace a split shift, add hours, mark a day off or restore the original.
+- Inspect actual FTW dates and edit overlaps. Work stays off the forms.
+  Flexible attendance and study fit around the remaining openings.
+- STAR adds classes alongside existing entries. The 13-step guide includes
+  the calendar and the Friday replacement example.
+
+[Local verification and limits](docs/v8.0.0.md)
+
 ## v7.4.0 — December 26, 2026
 
 1. Keep **How to use** open while you work. Two panels, one panel or a compact

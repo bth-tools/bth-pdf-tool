@@ -6,8 +6,8 @@ const Sched = require("./schedule.js");
 const Fill = require("./pdffill.js");
 
 const DIR = __dirname;
-const OUT = path.join(DIR, "_dev_out");
-if (!fs.existsSync(OUT)) fs.mkdirSync(OUT);
+const OUT = path.join(DIR, "_dev_out", "v8");
+if (!fs.existsSync(OUT)) fs.mkdirSync(OUT,{recursive:true});
 
 let failures = 0;
 function check(name, cond, detail) {
@@ -750,7 +750,7 @@ async function main() {
   await checkFits("T6", generated);
 
   console.log("\n" + (failures ? failures + " FAILURE(S)" : "ALL CHECKS PASSED"));
-  console.log("Filled PDFs written to _dev_out/");
+  console.log("Filled PDFs written to _dev_out/v8/");
   if (failures) process.exit(1);
 }
 
