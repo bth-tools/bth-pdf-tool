@@ -107,7 +107,6 @@ input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 0; 
 .check input { width: auto; flex: 0 0 auto; cursor: pointer; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
 
 .auto-scheduling { margin: 12px 0 16px; }
 .auto-scheduling summary { color: var(--brand); cursor: pointer; font-size: 0.85rem; width: fit-content; }
@@ -264,8 +263,7 @@ button { font: inherit; cursor: pointer; }
 .help-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 @media (max-width: 560px) {
-  .grid2, .grid3 { grid-template-columns: 1fr; }
-  .grid3 span { display: none; }
+  .grid2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
   .meeting-row {
@@ -311,11 +309,7 @@ button { font: inherit; cursor: pointer; }
 
 /* Guide panels live in the margins. Only the compact bar takes up space
    above the form. guide.js also checks the rendered panels for fit. */
-/* Let the month label use the otherwise empty third column when a
-   guide panel reduces the available form width. */
-@media (min-width: 561px) {
-  #guide[data-mode] + .wrap .grid3 { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) .65fr; }
-}
+.guide-paragraph { display:block; margin-top:.65rem; }
 #guide, #guide[data-mode="side"] + .wrap { --rail: clamp(18rem, 29vw, 21rem); }
 #guide {
   --layout: compact;
@@ -582,7 +576,14 @@ button { font: inherit; cursor: pointer; }
 .file-drop:hover, .file-drop.dragging { border-style:solid; box-shadow:inset 0 0 0 2px var(--brand); }
 .file-drop.dragging { background:var(--ok-bg); }
 .file-drop:disabled { opacity:.65; cursor:wait; }
-#pasteNote summary { color:var(--brand-dark); cursor:pointer; margin:.5rem 0; }
+#pasteNote summary { color:var(--brand-dark); cursor:pointer; margin:.5rem 0; font-weight:700; padding:.45rem 0; }
+#pasteNote { margin:.7rem 0; border-block:1px solid var(--line); }
+.class-timing, .calculated-day { padding:.6rem 0; border-top:1px solid var(--line); }
+.class-timing .grid2 { grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); margin:.45rem 0; }
+.class-timing select, .time-method { width:100%; max-width:100%; }
+.calculated-day p { margin:.35rem 0; }
+.rule-description { font-weight:600; }
+#ruleChanges { overflow-wrap:anywhere; }
 textarea { font:inherit; background:var(--field); color:var(--ink); border:1px solid var(--line);
   border-radius:.5rem; padding:.6rem; width:100%; min-width:0; resize:vertical; }
 .note-item fieldset { min-width:0; display:flex; gap:.6rem; flex-wrap:wrap; border:1px solid var(--line); }

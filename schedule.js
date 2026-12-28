@@ -842,50 +842,20 @@
     return uhHolidays(date.getFullYear())[dayNumber(date)] || null;
   }
 
-  // Plan within one FTW week. Existing templates supply preferred positions;
-  // unavailable intervals are hard boundaries for all movable activities.
-  function planWeek(config, seed, dates, calendar) {
-    var classes = config.classes || [], warnings = [], shortfalls = [];
-    var att = [[], [], [], [], [], [], []], study = [[], [], [], [], [], [], []];
-    var blocked = [[], [], [], [], [], [], []], available = {};
-    var dayStart = config.dayStartMin == null ? 480 : Math.max(0, Math.min(1439, config.dayStartMin));
-    if (dates) dates.forEach(function (date) { available[date.getDay()] = date; });
-    else for (var d = 0; d < 7; d++) available[d] = true;
-    function valid(b) {
-      return Number.isInteger(b.day) && b.day >= 0 && b.day < 7 &&
-        Number.isFinite(b.startMin) && Number.isFinite(b.endMin) &&
-        b.startMin >= 0 && b.endMin <= 1440 && b.endMin > b.startMin;
-    }
-    (config.unavailable || []).forEach(function (b) {
-      var limited=!!(b.startDate||b.endDate),from=fromISODate(b.startDate),until=fromISODate(b.endDate||b.startDate);
-      var validDates=!limited||(from&&until&&toISODate(from)===b.startDate&&
-        toISODate(until)===(b.endDate||b.startDate)&&from<=until);
-      if (!valid(b)||!validDates) {warnings.push("An unavailable time or date range is incomplete or invalid and was not applied.");return;}
-      var date=available[b.day];
-      // Dated limits belong to the actual calendar date, never to every copy
-      // of that weekday or to the undated template used for placeholders.
-      if(!limited||(date&&date!==true&&inDates(date,{startDate:b.startDate,endDate:b.endDate||b.startDate})))
-        blocked[b.day].push(b);
-    });
-    if (dates) dates.forEach(function(date) {
-      blocked[date.getDay()].push(...calendar[toISODate(date)].blocked);
-    });
-    function inDates(date, entry) {
-      if (date === true) return true;
-      var iso = toISODate(date);
-      return (!entry.startDate || iso >= entry.startDate) && (!entry.endDate || iso <= entry.endDate);
-    }
-    function allowed(day, ix, kind) {
-      return available[day] && inDates(available[day], classes[ix]) && (kind === "study" || !isScheduled(classes[ix]) ||
-        available[day] === true || !uhHoliday(available[day]));
-    }
-    function claims(day) { return blocked[day].concat(att[day], study[day]); }
-    function add(day, start, duration, ix, kind, extra) {
-      var block = Object.assign({code: classes[ix].code, classIndex: ix,
-        startMin: start, endMin: start + duration}, extra || {});
-      (kind === "study" ? study : att)[day].push(block);
-    }
-    // Fixed meetings claim their entered times before movable activities are placed.
+  // Shared by dated attendance and class-based commitments.
+  function valid(b) {
+    return Number.isInteger(b.day) && b.day >= 0 && b.day < 7 &&
+      Number.isFinite(b.startMin) && Number.isFinite(b.endMin) &&
+      b.startMin >= 0 && b.endMin <= 1440 && b.endMin > b.startMin;
+  }
+  function inDates(date, entry) {
+    if (date === true) return true;
+    var iso = toISODate(date);
+    return (!entry.startDate || iso >= entry.startDate) && (!entry.endDate || iso <= entry.endDate);
+  }
+
+  function fixedMeetings(classes,available) {
+    const meetings=[],warnings=[];
     var invalidMeeting = [];
     classes.forEach(function (c, ix) {
       if (c.startDate && c.endDate && c.startDate > c.endDate) {
@@ -907,10 +877,63 @@
           warnings.push(c.code + ": the " + DAY_NAMES[m.day] + " meeting has no dates within the course. Check Meeting dates or clear both dates to follow Course dates.");
           return;
         }
-        if (!allowed(m.day, ix, "attendance") || !inDates(available[m.day], m)) return;
-        add(m.day, m.startMin, m.endMin - m.startMin, ix, "attendance", {scheduled:true});
+        const date=available[m.day];
+        if (!date || !inDates(date,c) || !inDates(date,m) || (date!==true && uhHoliday(date))) return;
+        meetings.push({...m,code:c.code,classIndex:ix});
       });
     });
+    return {meetings,warnings,invalidMeeting,missing:!classes.length||!!warnings.length};
+  }
+
+  // Use the same fixed meetings outside the selected span for overnight shifts.
+  function fixedAt(config) {
+    const cache=new Map();
+    return iso=>{
+      if(!cache.has(iso)) {
+        const date=Work.local(iso);
+        cache.set(iso,fixedMeetings(config.classes||[],{[date.getDay()]:date}));
+      }
+      return cache.get(iso);
+    };
+  }
+
+  // Existing templates supply preferred positions. Unavailable intervals
+  // remain hard boundaries for every movable activity.
+  function planWeek(config, seed, dates, calendar) {
+    var classes = config.classes || [], warnings = [], shortfalls = [];
+    var att = [[], [], [], [], [], [], []], study = [[], [], [], [], [], [], []];
+    var blocked = [[], [], [], [], [], [], []], available = {};
+    var dayStart = config.dayStartMin == null ? 480 : Math.max(0, Math.min(1439, config.dayStartMin));
+    if (dates) dates.forEach(function (date) { available[date.getDay()] = date; });
+    else for (var d = 0; d < 7; d++) available[d] = true;
+    (config.unavailable || []).forEach(function (b) {
+      var limited=!!(b.startDate||b.endDate),from=fromISODate(b.startDate),until=fromISODate(b.endDate||b.startDate);
+      var validDates=!limited||(from&&until&&toISODate(from)===b.startDate&&
+        toISODate(until)===(b.endDate||b.startDate)&&from<=until);
+      if (!valid(b)||!validDates) {warnings.push("An unavailable time or date range is incomplete or invalid and was not applied.");return;}
+      var date=available[b.day];
+      // Dated limits belong to the actual calendar date, never to every copy
+      // of that weekday or to the undated template used for placeholders.
+      if(!limited||(date&&date!==true&&inDates(date,{startDate:b.startDate,endDate:b.endDate||b.startDate})))
+        blocked[b.day].push(b);
+    });
+    if (dates) dates.forEach(function(date) {
+      blocked[date.getDay()].push(...calendar[toISODate(date)].blocked);
+    });
+    function allowed(day, ix, kind) {
+      return available[day] && inDates(available[day], classes[ix]) && (kind === "study" || !isScheduled(classes[ix]) ||
+        available[day] === true || !uhHoliday(available[day]));
+    }
+    function claims(day) { return blocked[day].concat(att[day], study[day]); }
+    function add(day, start, duration, ix, kind, extra) {
+      var block = Object.assign({code: classes[ix].code, classIndex: ix,
+        startMin: start, endMin: start + duration}, extra || {});
+      (kind === "study" ? study : att)[day].push(block);
+    }
+    // Fixed meetings claim their entered times before movable activities are placed.
+    const fixed=fixedMeetings(classes,available),invalidMeeting=fixed.invalidMeeting;
+    warnings.push(...fixed.warnings);
+    for(const m of fixed.meetings)add(m.day,m.startMin,m.endMin-m.startMin,m.classIndex,"attendance",{scheduled:true});
     // Try an intact preferred block first, then split into all usable gaps.
     function place(ix, kind, minutes, preferences) {
       var remaining = minutes;
@@ -1042,7 +1065,7 @@
 
   function datedRows(config, tmpl, period, from, until) {
     var attendanceRows=[],studyRows=[],warnings=[],shortfalls=[];
-    var calendar=Work.resolve(config.commitments||[],period.startISO,period.endISO);
+    var calendar=Work.resolve(config.commitments||[],period.startISO,period.endISO,fixedAt(config));
     var conflicts=[], seen=new Set();
     var dates=qualifyingDates(period,[0,1,2,3,4,5,6],from,until),weeks={};
     dates.forEach(function(date){var key=dayNumber(weekStart(date));(weeks[key] || (weeks[key]=[])).push(date);});
@@ -1054,6 +1077,20 @@
       plan.warnings.forEach(function(w){if(warnings.indexOf(w)<0)warnings.push(w);});
       plan.shortfalls.forEach(function(s){shortfalls.push(Object.assign({week:formatDate(weekStart(weekDates[0]))},s));});
     });
+    for (const day of dates) {
+      const d=calendar[toISODate(day)];
+      for(const issue of d.issues)warnings.push(d.date+" · "+issue.label+" is pending. "+issue.reason+" Study and flexible hours may change.");
+      if(d.skipped.length)warnings.push(d.date+" · No shift selected for "+d.skipped.map(id=>config.commitments.find(r=>r.id===id).label).join(", ")+".");
+      d.overlaps=[];
+      d.entries.forEach((a,i)=>{
+        for(const b of d.entries.slice(i+1)) {
+          if(b.startMin>=a.endMin)break;
+          if(a.gap&&b.kind==="other" || b.gap&&a.kind==="other")continue;
+          d.overlaps.push([a,b]);
+          warnings.push(d.date+" · "+a.label+" and "+b.label+" overlap. Check both commitments in the calendar.");
+        }
+      });
+    }
     for (var row of attendanceRows) {
       if (!row.fixed) continue;
       var date=toISODate(row.dateObj);
@@ -1140,6 +1177,7 @@
   for (var cOpt = MIN_CREDITS; cOpt <= MAX_CREDITS; cOpt++) CREDIT_OPTIONS.push(cOpt);
 
   return {
+    fixedAt: fixedAt,
     uhHoliday: uhHoliday,
     MONTHS: MONTHS,
     CREDIT_OPTIONS: CREDIT_OPTIONS,

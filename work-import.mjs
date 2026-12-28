@@ -54,7 +54,7 @@ function candidates(base,text,control=null,sece=false) {
     if(suspect)issues.push("Check additional times without AM/PM.");
     const startMin=clock(pair[0]||""),finish=clock(pair[1]||"");
     const endMin=finish===null?null:finish<startMin?finish+1440:finish;
-    if(startMin===null||endMin===null||endMin===startMin) issues.push("Missing or unreadable times. Enter both clocks or exclude.");
+    if(startMin===null||endMin===null||endMin===startMin) issues.push("Check the start and end times or exclude this shift.");
     if(pair.some(t=>/^\s*(?:[1-9]|1[012]):\d\d\s*$/.test(t))&&!pair.some(t=>/^(?:[01]\d|2[0-3]):/.test(t)&&(+t.slice(0,2)>12||t[0]==="0")))
       issues.push("Check AM/PM.");
     if(endMin>=1440) issues.push("Check the next-day end.");
@@ -154,7 +154,7 @@ export function parseWork(pages) {
   const text=pages.map(p=>p.text??p.rows.map(r=>r.join("\t")).join("\n")).join("\n");
   const result=/daily\s+work\s+hours/i.test(text)&&/work\s+period|current\s+hours|timesheet view/i.test(text)?
     payroll(pages.map(p=>({...p,text:p.text??p.rows.map(r=>r.join(" ")).join("\n")})),text):general(pages,text);
-  if(result.payroll&&result.control==null)result.rows.forEach(row=>row.issues.push("No control total found. Compare with the original."));
+  if(result.payroll&&result.control==null)result.rows.forEach(row=>row.issues.push("Couldn’t find a total. Compare the hours with the original timesheet."));
   if(!result.rows.length) result.rows.push({date:"",place:pages[0]?.place,source:"",person:"",type:result.type,
     issues:["No usable shifts found. Add the missing date and times or exclude."]});
   result.people=[...new Set(result.rows.map(r=>r.person).filter(Boolean))];

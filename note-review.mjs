@@ -1,7 +1,9 @@
 // Only structured times and recurrence take part in matching. No source text.
 function signature(p) {
   const intervals=(p.blocks||[]).map(b=>[b.startMin,b.endMin]).sort();
-  return JSON.stringify([p.kind,p.days||[],p.dates||[],p.from||"",p.until||"",p.anchor||"",intervals,p.mode||""]);
+  const r=p.relative;
+  return JSON.stringify([p.kind,p.days||[],p.dates||[],p.from||"",p.until||"",p.anchor||"",intervals,p.mode||"",
+    r&&[r.before,r.which,r.delay,r.duration,r.endpoint,r.fallback||"later"]]);
 }
 
 export function noteEditor(host,src,ui,update) {
@@ -15,7 +17,7 @@ export function noteEditor(host,src,ui,update) {
     const group=el(host,key==="context"?"details":"section");
     group.hidden=true;
     el(group,key==="context"?"summary":"h4",title);
-    if(key==="study")note(group,"Use the preferred study times under each class. Leave hours blank for automatic allocation.");
+    if(key==="study")note(group,"Enter these preferences under Choose study times for each class. Leave Hours blank to split the remaining time evenly.");
     if(key==="course")note(group,"Check STAR and any approval or dates separately. These hours will not be added.");
     groups.set(key,group);
   }
@@ -37,7 +39,7 @@ export function noteEditor(host,src,ui,update) {
     const label=field(fields,"Short label","text",raw.label||"Other","note-label");
     label.maxLength=48;
     const repeat=select(fields,"Repeat",[["weekly","Every week"],["alternate","Every other week"],["dates","Specific dates"]],
-      raw.dates?.length || !raw.days?.length && !raw.alternate?"dates":raw.alternate?"alternate":"weekly","note-repeat");
+      raw.dates?.length || !raw.relative&&!raw.days?.length && !raw.alternate?"dates":raw.alternate?"alternate":"weekly","note-repeat");
     const series=el(box,"div");
     const week=el(series,"fieldset");
     el(week,"legend","Days");
@@ -51,6 +53,11 @@ export function noteEditor(host,src,ui,update) {
     const mode=select(specific,"On these dates",[["","Separate commitment"],["add","Add hours to a schedule"],
       ["replace","Replace all hours for this schedule"],["off","Day off"]],raw.mode||"","note-mode");
     const target=select(box,"Which schedule?",[],"","note-target");
+    const timer=ui.timing(box,raw);
+    const condition=raw.conditional?select(box,"On days without class",[["skip","No shift"],["hours","Specific hours"]],
+      raw.fallback==="skip"?"skip":"hours","condition"):null;
+    if(condition)fields.hidden=series.hidden=specific.hidden=timer.method.parentNode.hidden=true;
+    if(condition)box.insertBefore(choice.parentNode,fields);
     const list=el(box,"div"),shifts=[];
     function addTime(block){
       const shift=clocks(list,block);
@@ -61,14 +68,23 @@ export function noteEditor(host,src,ui,update) {
       return shift;
     }
     const plus=button(list,"Add time block",()=>{addTime().start.focus();update();});
-    (raw.blocks?.length?raw.blocks:[{}]).forEach(addTime);
+    (raw.blocks?.length?raw.blocks:[condition&&raw.fallback!=="skip"?raw.fallback:{}]).forEach(addTime);
     const desc=note(box,"");
     const id=newId(), key=signature(raw);
     function read(W){
+      if(condition){
+        list.hidden=condition.value==="skip";plus.hidden=true;
+        const fallback=list.hidden?"skip":shifts[0]?.read();
+        if(!list.hidden&&!W.validBlock(fallback||{}))throw Error("Enter the start and end times for class-free days.");
+        return {conditional:true,kind:"work",fallback,days:raw.days};
+      }
       const dated=repeat.value==="dates";
+      timer.method.parentNode.hidden=dated;
+      timer.display();
+      timer.body.hidden=dated||!timer.active();
       series.hidden=dated;specific.hidden=!dated;
       anchor.parentNode.hidden=repeat.value!=="alternate";
-      list.hidden=dated&&mode.value==="off";
+      list.hidden=dated?mode.value==="off":timer.active();
       const value={id,kind:kind.value,label:label.value.trim()||(kind.value==="work"?"Work":"Other"),
         mode:dated?mode.value:"",blocks:list.hidden?[]:shifts.map(s=>s.read()),key:raw.issues.length?null:key};
       if(dated)value.dates=getDates();
@@ -82,7 +98,7 @@ export function noteEditor(host,src,ui,update) {
       }
       if(!list.hidden && (!value.blocks.length || value.blocks.some(b=>!W.validBlock(b))))
         throw Error("Check both times and the next-day setting.");
-      return value;
+      return !dated&&timer.active()?timer.read(value):value;
     }
     const row={box,choice,target,desc,read,raw};
     rows.push(row);
@@ -131,19 +147,34 @@ export function mergeNotes(W,draft,rows,ui,first,end) {
       problem="Complete the missing details or exclude the entry.";
     }
   }
-  pending.sort((a,b)=>Number(!!a.value.dates)-Number(!!b.value.dates));
+  const rank=p=>p.conditional?2:p.dates?1:0;
+  pending.sort((a,b)=>rank(a.value)-rank(b.value));
   for(const {row,value:p} of pending) {
     const {key,id,kind,label,dates,mode,blocks}=p;
     const matches=draft.next.filter(r=>r.kind===kind);
+    if(p.conditional){
+      const candidates=matches.filter(r=>r.relative&&p.days.every(d=>r.days.includes(d)));
+      const current=row.target.value;
+      row.target.parentNode.hidden=false;
+      row.target.replaceChildren(new Option("Choose a schedule",""),...candidates.map(r=>new Option(r.label,r.id)));
+      row.target.value=candidates.length===1?candidates[0].id:current;
+      const target=candidates.find(r=>r.id===row.target.value);
+      if(!target){problem=row.desc.textContent="Choose a job with class-based hours. If you have no shift rule yet, enter it separately.";continue;}
+      target.relative.fallback=p.fallback;
+      target.relative.fallbackDays=p.days;
+      row.desc.textContent=target.label+" · Without class · "+(p.fallback==="skip"?"No shift":ui.times(p.fallback));
+      count++;continue;
+    }
     const sig=signature(p);
-    const dup=matches.find(r=>r.noteKeys?.some(k=>k===sig||k===key) || p.days && r.days && signature(r)===sig);
+    const dup=matches.find(r=>(!p.relative||label==="Work"||label===r.label)&&
+      (r.noteKeys?.some(k=>k===sig||k===key) || p.days && r.days && signature(r)===sig));
     count++;
     if(dup) {
       draft.duplicates++;row.desc.textContent="Already reviewed · keeping "+dup.label+" and its corrections.";continue;
     }
     let job;
     const candidates=matches.filter(r=>dates||!r.days?.length);
-    const related=dates && !mode && kind==="work" && candidates.some(r=>dates.some(d=>W.actual(r,d).length));
+    const related=dates && !mode && kind==="work" && candidates.some(r=>dates.some(d=>W.actual(r,d).length||r.relative&&W.applies(r,d)));
     if(related || (dates && mode) || (!dates && kind==="work" && candidates.length)) {
       const target=row.target;
       target.parentNode.hidden=false;
@@ -190,12 +221,17 @@ export function mergeNotes(W,draft,rows,ui,first,end) {
       row.desc.textContent=job.label+" · "+(mode||"Specific dates")+" · "+(blocks.map(ui.times).join(", ")||"Day off");
     } else {
       Object.assign(job,{days:p.days,blocks,from:p.from,until:p.until,anchor:p.anchor});
-      affected=W.range(first,end).filter(d=>W.regular(job,d).length);
+      if(p.relative){
+        job.relative=p.relative;
+        job.source={type:"Note",place:row.raw.place};
+        job.changes={...p.changes,...job.changes};
+      }
+      affected=W.range(first,end).filter(d=>W.applies(job,d));
       row.desc.textContent=ui.summary(job)+(!p.from&&!p.until?" · All report months":"")+
         (job.coverage?.length?" · Existing dated shifts and corrections take priority.":"");
     }
     job.noteKeys=[...new Set([...(job.noteKeys||[]),key,sig].filter(Boolean))];
-    row.desc.textContent+=" · "+(affected.join(", ")||"No occurrences in this period");
+    if(!p.relative)row.desc.textContent+=" · "+(affected.join(", ")||"No occurrences in this period");
   }
   return {problem,count};
 }

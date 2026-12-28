@@ -1,5 +1,7 @@
 # Reviewing student notes in v8.1.0
 
+For the newer class-based editor and the current verification report, see [Class-based scheduling](class-scheduling.md).
+
 ## Walkthrough
 
 1. Drop one registration PDF on **Choose a file** in step 3. Check the name, campuses, meetings, dates and async courses. Accept the classes. Skip this step for a note alone.

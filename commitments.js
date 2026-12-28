@@ -97,13 +97,150 @@ window.BTHCommitments=function(refresh,config) {
       return [...dates].sort();
     };
   }
+  const longDays=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const lengthText=n=>n%60===0?n/60+(n===60?" hour":" hours"):n+" minutes";
+  function explain(rule) {
+    const r=rule.relative;
+    const when=String(rule.days)==="1,2,3,4,5"?"Monday through Friday":rule.days.map(d=>longDays[d]).join(", ");
+    const name=rule.kind==="work"?"You work":rule.label;
+    const subject=rule.kind==="work"?"Your shift":"This commitment";
+    return name+" "+when+". "+subject+(r.before?" ends ":" starts ")+(r.delay?lengthText(r.delay):"right")+
+      (r.before?" before ":" after ")+"your "+(r.which?r.which+" ":"")+"scheduled class"+
+      (r.duration?" and lasts "+lengthText(r.duration):r.before?" and starts at "+time(r.endpoint):" and ends at "+time(r.endpoint))+".";
+  }
+  function describe(b,date) {
+    const start=b.delta?W.offset(date,b.delta):date;
+    return (start===date?"":start+" · ")+times(b)+(b.endMin>=1440?" · ends "+W.offset(start,1):"")+
+      (b.trigger?" · "+b.trigger.code+" on "+date+" "+times(b.trigger):"");
+  }
+  // Both the manual editor and the import dialog use this same draft.
+  // Date controls stay mounted while typing so keyboard focus is preserved.
+  function timing(host,initial={}) {
+    const r=initial.relative;
+    const method=select(host,"Set times by",[["fixed","Clock times"],["after","Start after a class"],["before","Finish before a class"]],
+      !r?"fixed":r.before?"before":"after","time-method");
+    const body=el(host,"div","","class-timing");
+    const options=el(body,"div","","grid2");
+    const which=select(options,"Which scheduled class?",[["","Choose a class"],["first","First of the day"],["last","Last of the day"]],r?.which??"last","which-class");
+    const delay=field(options,"Gap in minutes (0 for no gap)","number",r?r.delay??"":0,"class-delay");
+    const basis=select(options,"Set the other time by",[["duration","Duration"],["clock","Same-day clock time"]],r?.endpoint!=null?"clock":"duration","time-basis");
+    const duration=field(options,"Length in minutes","number",r?.duration??"","class-duration");
+    const endpoint=field(options,"End time","time",clock(r?.endpoint),"class-endpoint");
+    for(const input of [delay,duration]){input.min=input===delay?0:1;input.max=1440;}
+    const travel=select(body,"Keep the gap free of study and flexible attendance?",[["","Choose how to use the gap"],["yes","Yes, reserve it as Other (travel)"],["no","No, allow flexible hours here"]],
+      !r?.delay||r?.reserve==null?"":r.reserve?"yes":"no","reserve-gap");
+    const description=el(body,"p","","rule-description");
+    const status=note(body,"");
+    status.setAttribute("role","status");
+    function decision(parent,label,answer,common=false){
+      const wrap=el(parent,"div","","grid2");
+      const choices=common?[["later","Review later"],["skip","No shift"],["hours","Specific hours"]]:
+        [["","Use the rule"],["later","Review later"],["skip","No shift"],["hours","Specific hours"]];
+      const choice=select(wrap,label,choices,typeof answer==="object"?"hours":answer||(common?"later":""),common?"no-class":"date-answer");
+      const fields=el(wrap,"div","","grid2");
+      const start=field(fields,"Start","time",clock(answer?.startMin),"answer-start");
+      const end=field(fields,"End","time",clock(answer?.endMin),"answer-end");
+      const overnight=field(fields,"Ends next day","checkbox",answer?.endMin>=1440);
+      function read(){
+        fields.hidden=choice.value!=="hours";
+        if(fields.hidden)return choice.value;
+        const block={startMin:S.parseTime(start.value),endMin:S.parseTime(end.value)};
+        if(overnight.checked&&block.endMin!=null)block.endMin+=1440;
+        return W.validBlock(block)?block:null;
+      }
+      read();
+      return {wrap,read,choice};
+    }
+    const common=decision(body,r?.fallbackDays?.length?"Without class on "+r.fallbackDays.map(d=>days[d]).join(", "):"On all matching days without a scheduled class",r?.fallback,true);
+    const list=el(body,"div","","calculated-dates"),rows=new Map();
+    const active=()=>method.value!=="fixed";
+    function display(){
+      body.hidden=!active();
+      duration.parentNode.hidden=basis.value!=="duration";
+      endpoint.parentNode.hidden=!duration.parentNode.hidden;
+      endpoint.parentNode.firstChild.textContent=method.value==="after"?"End time":"Start time";
+      travel.parentNode.hidden=!(delay.valueAsNumber>0);
+    }
+    display();
+    method.onchange=()=>{
+      if(!r)which.value=method.value==="before"?"first":"last";
+      method.dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    function read(rule){
+      display();
+      if(!active())return rule;
+      list.hidden=true;description.textContent="";status.textContent="";
+      const before=method.value==="before";
+      const rel={before,which:which.value,delay:delay.valueAsNumber,
+        duration:duration.parentNode.hidden?null:duration.valueAsNumber,
+        endpoint:endpoint.parentNode.hidden?null:S.parseTime(endpoint.value),
+        reserve:!!delay.valueAsNumber&&travel.value==="yes",fallback:common.read(),fallbackDays:r?.fallbackDays,answers:{...r?.answers}};
+      const problems=[];
+      const check=(ok,message)=>{if(!ok)problems.push(message);};
+      check(!!rel.which,"Choose your first or last class.");
+      check(delay.value!==""&&delay.validity.valid,"Enter a gap of 0 to 1,440 minutes.");
+      check(basis.value==="clock"?rel.endpoint!=null:duration.value!==""&&duration.validity.valid,
+        basis.value==="clock"?"Enter the other clock time.":"Enter a length of 1 to 1,440 minutes.");
+      if(problems.length){status.textContent=problems.join(" ");throw Error(status.textContent);}
+      check(!rel.delay||travel.value,"Choose whether to reserve the gap.");
+      check(rel.fallback,"Check both times for days without class.");
+      const next={...rule,relative:rel,blocks:[],changes:{...rule.changes},source:rule.source||{type:"Manual"}};
+      const settings=config(),fixed=S.fixedAt(settings);
+      if(!Number.isInteger(settings.year))throw Error("Check your report year.");
+      const period=S.reportPeriod(settings.year,settings.month);
+      const dates=W.range(period.startISO,period.endISO).filter(d=>W.applies(next,d)&&
+        (!settings.startDate||d>=settings.startDate)&&(!settings.endDate||d<=settings.endDate));
+      description.textContent=explain(next);
+      let missing=0,free=0;
+      for(const row of rows.values())row.box.hidden=true;
+      for(const date of dates){
+        if(!rows.has(date)){
+          const box=el(list,"div","","calculated-day");
+          box.dataset.trigger=date;
+          const line=el(box,"p");
+          const answer=decision(box,"Change only "+pretty(date),rel.answers[date]);
+          rows.set(date,{box,line,answer});
+        }
+        const {box,line,answer}=rows.get(date);
+        box.hidden=false;
+        const day=fixed(date),noClass=!day.missing&&!day.meetings.length;
+        const override=next.changes[date]&&next.changes[date].mode!=="add"||next.dated?.[date];
+        answer.choice.querySelector('[value="later"]').hidden=!noClass;
+        answer.wrap.hidden=!!override;
+        if(!override){
+          const value=answer.read();
+          check(value!==null,"Check both times on "+date+".");
+          if(noClass){
+            if(value)rel.answers[date]=value;else delete rel.answers[date];
+            free++;
+          } else if(value&&value!=="later"&&answer.choice.dataset.edited){
+            next.changes=W.correct(next,[date],value==="skip"?"off":"replace",value==="skip"?[]:[value]).changes;
+          }
+          answer.choice.oninput=()=>answer.choice.dataset.edited="yes";
+        }
+        const plan=W.plan(next,date,day);
+        if(plan.pending)missing++;
+        const hours=plan.blocks.map(b=>describe(b,date)).join(", ");
+        line.textContent=pretty(date)+" · "+(plan.override?"Dated change · ":"")+
+          (plan.pending?(noClass?"You have no scheduled class on "+longDays[W.local(date).getDay()]+". "+(rule.kind==="work"?"When do you work that day?":"When are you busy that day?")+" Pending.":plan.pending):
+          plan.skipped||!hours?"No shift":plan.fallback?"No class · ":"")+
+          (hours?(plan.pending?" · ":"")+hours:"")+(plan.gap?" · Other (travel) "+describe({...plan.gap,trigger:null},date):"");
+      }
+      list.hidden=false;
+      common.wrap.hidden=!free&&!r?.fallback;
+      status.textContent=(dates.length?missing?missing+(missing===1?" date":" dates")+" pending. Unresolved hours stay open. After adding classes, choose Edit recurring schedule to check the dates.":"Check each calculated time. These are estimates.":"No matching dates in this report.")+" "+problems.join(" ");
+      if(problems.length)throw Error(problems.join(" "));
+      return next;
+    }
+    return {read,active,display,method,body};
+  }
   function summary(r) {
     if(!r.days?.length) {
       const dates=Object.keys(r.dated||{}).sort();
       return dates.length+" specific dates · "+dates[0]+(dates.length>1?" through "+dates.at(-1):"");
     }
     return (r.anchor?"Alternate weeks from the week of "+r.anchor:"Every week")+" · "+r.days.map(d=>days[d]).join(", ")+
-      (r.from?" from "+r.from:"")+(r.until?" through "+r.until:"")+" · "+r.blocks.map(times).join(", ");
+      (r.from?" from "+r.from:"")+(r.until?" through "+r.until:"")+" · "+(r.relative?explain(r):r.blocks.map(times).join(", "));
   }
   function openEditor(mode,r,date) {
     if(!editor.hidden){focus(editor.querySelector("input,button"));return;}
@@ -132,17 +269,19 @@ window.BTHCommitments=function(refresh,config) {
       repeat.onchange=()=>anchor.parentNode.hidden=repeat.value!=="alternate";
       repeat.onchange();
     } else {
-      if(r&&date) note(editor,"Current hours on "+pretty(date)+" · "+(W.actual(r,date).map(times).join(", ")||"None"));
+      if(r&&date) note(editor,"Current hours on "+pretty(date)+" · "+(W.plan(r,date,S.fixedAt(config())(date)).blocks.map(b=>describe(b,date)).join(", ")||"None"));
       if(r) note(editor,({replace:"Replaces all shifts for this schedule on the selected dates only.",
-        add:"Keeps all existing hours.",off:"Removes all shifts starting on the selected dates for this schedule only.",
+        add:"Keeps all existing hours.",off:"Removes this schedule’s shifts and linked travel for the selected dates only.",
         restore:"Clears date corrections and brings back the original hours."})[mode]);
       getDates=datesPicker(editor,date);
     }
     const shifts=[];
+    const timer=series?timing(editor,r):null;
+    const fixedBox=el(editor,"div");
     if(!["off","restore"].includes(mode)) {
-      note(editor,"Enter each shift separately. For midnight at the end of a day or a later overnight end, select Ends next day.");
-      const list=el(editor,"div");
-      const empty=note(editor,"No time blocks. Add a time block to save or cancel to keep your previous schedule.");
+      note(fixedBox,"Enter each shift separately. For midnight at the end of a day or a later overnight end, select Ends next day.");
+      const list=el(fixedBox,"div");
+      const empty=note(fixedBox,"No time blocks. Add a time block to save or cancel to keep your previous schedule.");
       function add(b) {
         const shift=clocks(list,b);shifts.push(shift);empty.hidden=true;
         button(shift.row,"Delete time block",()=>{
@@ -150,17 +289,30 @@ window.BTHCommitments=function(refresh,config) {
         },"ghost remove-time");
         return shift;
       }
-      const plus=button(editor,"Add time block",()=>add().start.focus(),"ghost add-unavailable-time");
+      const plus=button(fixedBox,"Add time block",()=>add().start.focus(),"ghost add-unavailable-time");
       const initial=series?r?.blocks:mode==="replace"&&!r.days?.length?W.actual(r,date):[];
       if(initial?.length)initial.forEach(add);else add();
     }
     const error=el(editor,"p","","class-error");error.hidden=true;error.setAttribute("role","alert");
     const actions=el(editor,"div","","work-actions");
-    const close=()=>{editor.replaceChildren();editor.hidden=true;};
+    const close=()=>{editor.oninput=null;editor.replaceChildren();editor.hidden=true;};
+    if(timer){
+      editor.oninput=()=>{
+        timer.display();
+        fixedBox.hidden=timer.active();
+        error.hidden=true;
+        if(!timer.active())return;
+        try{
+          timer.read({...r,kind:kind.value,label:label.value||"Other",from:from.value,until:until.value,
+            anchor:repeat.value==="alternate"?anchor.value:"",days:weekday.flatMap((n,i)=>n.checked?[i]:[])});
+        }catch(e){error.textContent=e.message;error.hidden=false;}
+      };
+      editor.oninput();
+    }
     button(actions,series?"Save recurring schedule":"Apply to selected dates",()=>{
       try {
-        const blocks=shifts.map(s=>s.read());
-        if(!blocks.length&&!["off","restore"].includes(mode))throw Error("Add a time block or cancel.");
+        const blocks=timer?.active()?[]:shifts.map(s=>s.read());
+        if(!timer?.active()&&!blocks.length&&!["off","restore"].includes(mode))throw Error("Add a time block or cancel.");
         if(blocks.some(b=>!W.validBlock(b)))throw Error("Check start and end times. Select Ends next day for an overnight shift of up to 24 hours.");
         let item=r||{id:newId(),changes:{},dated:{}};
         if(label)item={...item,kind:kind.value,label:label.value.trim()||(kind.value==="work"?"Work":"Other")};
@@ -171,6 +323,8 @@ window.BTHCommitments=function(refresh,config) {
           if(from.value&&until.value&&until.value<from.value)throw Error("Last date must follow the first date.");
           if(repeat.value==="alternate"&&!anchor.value)throw Error("Choose a date in an active week.");
           item={...item,blocks,from:from.value,until:until.value,days:active,anchor:repeat.value==="alternate"?anchor.value:""};
+          if(timer.active())item=timer.read(item);
+          else delete item.relative;
           if(r&&!confirm("Apply to all regular dates? "+summary(item)+". Dated changes will be kept."))return;
         } else {
           dates=getDates();
@@ -178,7 +332,7 @@ window.BTHCommitments=function(refresh,config) {
           else item=W.correct(item,dates,mode,blocks);
         }
         close();
-        save(fresh?[...rules,item]:rules.map(rule=>rule===r?item:rule),item.label+" updated. "+(dates.length?dates.length+" date(s).":summary(item)),dates.includes(date)?date:dates[0]);
+        save(fresh?[...rules,item]:rules.map(rule=>rule===r?item:rule),item.label+" updated. "+(dates.length?dates.length+(dates.length===1?" date.":" dates."):summary(item)),dates.includes(date)?date:dates[0]);
       } catch(e){error.textContent=e.message;error.hidden=false;}
     },"primary save-work");
     button(actions,"Cancel",()=>{close();focus(opener?.isConnected?opener:$("addUnavailable"));},"ghost remove-unavailable-group");
@@ -195,6 +349,7 @@ window.BTHCommitments=function(refresh,config) {
 
   function schedules(period) {
     const host=$("schedules");host.replaceChildren();
+    const fixed=S.fixedAt(cfg);
     rules.forEach(r=>{
       const box=el(host,"div","","job-summary");
       el(box,"strong",r.label+" · "+(r.kind==="work"?"Work":"Other"));
@@ -209,8 +364,8 @@ window.BTHCommitments=function(refresh,config) {
         const list=el(box,"details");el(list,"summary","Dated hours & changes ("+dates.length+")");
         for(const d of dates) {
           const line=el(list,"div","","work-actions");
-          const blocks=W.actual(r,d);
-          el(line,"span",pretty(d)+" · "+(blocks.map(times).join(", ")||"Day off"));
+          const plan=W.plan(r,d,r.relative&&fixed(d));
+          el(line,"span",pretty(d)+" · "+(plan.blocks.map(b=>describe(b,d)).join(", ")||plan.pending||"Day off"));
           button(line,"Edit "+d,()=>openEditor("replace",r,d));
           if(r.changes[d])button(line,"Restore regular hours",()=>openEditor("restore",r,d));
         }
@@ -258,11 +413,16 @@ window.BTHCommitments=function(refresh,config) {
       if(!entries.length&&!r.changes[selected]&&!r.days?.length)continue;
       const box=el(details,"div","","job-summary");
       el(box,"strong",(r.kind==="work"?"Work":"Other")+" · "+r.label);
-      if(!entries.length)note(box,r.changes[selected]?.mode==="off"?"Day off":"No shift");
+      const issue=d.issues.find(i=>i.id===r.id);
+      if(issue)el(box,"p","Pending · "+issue.reason,"class-error");
+      if(!entries.length&&!issue)note(box,r.changes[selected]?.mode==="off"?"Day off":d.skipped.includes(r.id)?"No shift on this class-free day.":"No shift");
       for(const e of entries) {
-        note(box,times(e.shift)+(e.origin!==selected?" · starts "+e.origin:e.shift.endMin>=1440?" · ends "+W.offset(selected,1):"")+
+        note(box,(e.gap?"Other · Travel · ":e.trigger?"Calculated · ":e.fallback?"Class-free hours · ":"")+describe(e.shift,e.origin)+(e.startDate!==selected?" · starts "+e.startDate:"")+
           (e.source?" · "+e.source.type+" · "+e.source.file+" · "+e.source.place:""));
-        if(e.origin!==selected)button(box,"Edit shift starting "+e.origin,()=>openEditor("replace",r,e.origin));
+        if(e.origin!==selected){
+          button(box,"Edit shift for "+e.origin,()=>openEditor("replace",r,e.origin));
+          button(box,"Mark "+e.origin+" off",()=>openEditor("off",r,e.origin));
+        }
       }
       dayActions(box,r,selected);
     }
@@ -275,7 +435,10 @@ window.BTHCommitments=function(refresh,config) {
     for(const b of calendar.querySelectorAll("[data-date]"))b.setAttribute("aria-pressed",String(b.dataset.date===selected));
   }
 
+  let previousDates="";
   function render(result,settings) {
+    const snapshot=result=>Object.values(result?.calendar||{}).filter(d=>d.inRange).map(d=>[d.date,JSON.stringify([
+      d.entries.filter(b=>b.trigger||b.fallback).map(b=>[b.id,b.startMin,b.endMin,b.trigger?.code,b.gap]),d.issues,d.skipped])]);
     cfg=settings;last=result;
     schedules(result?.period);calendar.replaceChildren();details.replaceChildren();$("overlaps").replaceChildren();
     if(!result)return;
@@ -284,6 +447,14 @@ window.BTHCommitments=function(refresh,config) {
       d.education=[];
       d.inRange=(!cfg.startDate||d.date>=cfg.startDate)&&(!cfg.endDate||d.date<=cfg.endDate);
     }
+    const now=new Map(snapshot(result)),changed=[];
+    if(previousDates&&rules.some(r=>r.relative)){
+      for(const [date,value] of now)if(previousDates.get(date)!==value)changed.push(date);
+    }
+    if(changed.length)$("ruleChanges").textContent="Check updated dates · "+changed.join(", ");
+    if(!rules.some(r=>r.relative))$("ruleChanges").textContent="";
+    previousDates=now;
+    if(editor.oninput)editor.oninput();
     for(const row of [...result.attendanceRows,...result.studyRows]) {
       result.calendar[W.iso(row.dateObj)].education.push({...row,activity:row.fixed?"Fixed class":result.studyRows.includes(row)?"Study":"Flexible class"});
     }
@@ -306,8 +477,10 @@ window.BTHCommitments=function(refresh,config) {
           if(total)el(b,"small",type+" "+hrs(total),"edu-tag");
         }
         if(mins)el(b,"small","Edu "+hrs(mins));
-        if(d.inRange&&!d.entries.length&&!mins)el(b,"small","Open");
-        if(result.conflicts.some(c=>c.date===d.date))el(b,"small","Overlap","other-tag");
+        if(d.issues.length)el(b,"small","Pending","other-tag");
+        if(d.skipped.length)el(b,"small","No shift selected");
+        if(d.inRange&&!d.entries.length&&!mins&&!d.issues.length&&!d.skipped.length)el(b,"small","Open");
+        if(d.overlaps?.length||result.conflicts.some(c=>c.date===d.date))el(b,"small","Overlap","other-tag");
       }
       el(calendar,"p","Week of "+short(week[0].date)+" · Work "+hrs(work)+" · Education "+hrs(edu),"week-totals");
     }
@@ -326,24 +499,29 @@ window.BTHCommitments=function(refresh,config) {
     return !!key && [W.identity($("name").value),...rules.map(r=>r.owner)].some(n=>n&&n!==key);
   }
   const submit=window.BTHUpload($("workFiles"),$("importWork"),$("workStatus"),async (files,finish)=>{
+    const fromBox=files[0]===typed;
     try {
-      const {review}=await import("./work-review.mjs?v=8.1.0");
-      await review(files,rules,config(),{el,button,note,field,clocks,select,span,times,hrs,newId,save,focus,finish,datesPicker,summary});
+      const {review}=await import("./work-review.mjs?v=8.2.0");
+      await review(files,rules,config(),{el,button,note,field,clocks,select,span,times,hrs,newId,save,focus,finish,datesPicker,summary,timing,describe,
+        fixed:S.fixedAt(config()),clearDraft:()=>{if(fromBox)$("noteText").value="";}});
     } catch {
       if($("workReview").open)$("cancelWork").click();
       finish();
       $("workStatus").textContent="Could not load this review. Retry with fewer files or enter the hours manually.";
-    }
+    } finally {typed=null;}
   },()=>{
     if(!editor.hidden){focus(editor.querySelector("input,button"));return false;}
     return true;
   });
+  let typed;
+  $("discardNote").onclick=()=>{$("noteText").value="";$("noteText").focus();};
+  window.addEventListener("pagehide",()=>{$("noteText").value="";typed=null;if($("workReview").open)$("cancelWork").click();});
   $("reviewNote").onclick=()=>{
     const box=$("noteText");
     if(!box.value.trim()){box.focus();return;}
     if(!editor.hidden||$("importWork").disabled)return submit([]);
-    submit([new File([box.value],"Pasted note.txt",{type:"text/plain"})]);
-    box.value="";
+    typed=new File([box.value],"Schedule note.txt",{type:"text/plain"});
+    submit([typed]);
   };
   return {rules:()=>rules,render,mismatch};
 };

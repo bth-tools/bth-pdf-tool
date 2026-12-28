@@ -15,8 +15,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
-  <script src="theme.js?v=8.1.0"></script>
-  <link rel="stylesheet" href="styles.css?v=8.1.0" />
+  <script src="theme.js?v=8.2.0"></script>
+  <link rel="stylesheet" href="styles.css?v=8.2.0" />
 </head>
 <body>
   <nav id="guide" aria-label="Quick Reference Guide" hidden>
@@ -57,7 +57,7 @@
   <main class="wrap">
     <header class="app-head">
       <h1>Bridge to Hope</h1>
-      <p class="app-version" aria-label="Version 8.1.0">v8.1.0</p>
+      <p class="app-version" aria-label="Version 8.2.0">v8.2.0</p>
       <p class="sub">First-To-Work attendance &amp; study-time auto-filler<br />
         <span class="muted">DHS 816 (class attendance), DHS 819 (unsupervised study) &amp; DHS 817 (monitored study)</span></p>
       <button id="howToBtn" type="button" class="help-btn" aria-expanded="false" aria-controls="guide">How to use</button>
@@ -72,7 +72,7 @@
 
     <section class="card" data-step="2">
       <h2>Forms to generate</h2>
-      <p class="hint">Choose which form(s) to fill. You can pick any combination.</p>
+      <p class="hint">Select one or more forms listed in your BTH email.</p>
       <div class="form-picker">
         <label class="check"><input id="form816" type="checkbox" /> Class Attendance (DHS 816)</label>
         <label class="check"><input id="form819" type="checkbox" /> Unsupervised Study (DHS 819)</label>
@@ -98,7 +98,7 @@
     <section class="card" data-step="4">
       <h2>Student</h2>
       <div class="grid2">
-        <label>Student name
+        <label>Student name (required)
           <input id="name" type="text" placeholder="First Last" autocomplete="off" />
         </label>
         <label>Educational institution
@@ -111,21 +111,19 @@
 
     <section class="card" data-step="5">
       <h2>Report period</h2>
-      <div class="grid3">
+      <div class="grid2">
         <label>Month
           <select id="month"></select>
         </label>
         <label>Year
           <input id="year" type="number" min="2020" max="2100" step="1" />
         </label>
-        <span></span>
         <label>Start date <span class="opt">(optional)</span>
           <input id="startDate" type="date" />
         </label>
         <label>End date <span class="opt">(optional)</span>
           <input id="endDate" type="date" />
         </label>
-        <span></span>
       </div>
       <p class="hint" id="periodHint"></p>
       <p id="dateError" class="class-error" role="alert" hidden></p>
@@ -134,6 +132,15 @@
     <section class="card" data-step="6">
       <h2>Work &amp; Other Commitments <span class="opt">(optional)</span></h2>
       <p class="hint">Add work or other times when you can’t attend class or study.</p>
+      <details id="pasteNote"><summary>Type or paste your schedule</summary>
+        <label for="noteText">Your schedule in your own words</label>
+        <p class="hint" id="noteHelp">No file needed. Try “I work for four hours starting 30 minutes after my last class on weekdays.” Review the dates before applying them.</p>
+        <textarea id="noteText" rows="3" maxlength="60000" autocomplete="off" spellcheck="false" aria-describedby="noteHelp"></textarea>
+        <div class="work-actions">
+          <button type="button" id="reviewNote" class="ghost">Review note</button>
+          <button type="button" id="discardNote" class="ghost">Discard note</button>
+        </div>
+      </details>
       <button type="button" id="importWork" class="file-drop" aria-controls="workFiles" aria-describedby="workFilesLimits">
         <span>Drop schedules or notes here or</span>
         <span class="choose">Choose files</span>
@@ -141,23 +148,18 @@
       </button>
       <input id="workFiles" type="file" hidden multiple aria-labelledby="importWork" accept=".pdf,.csv,.xlsx,.xls,.jpg,.jpeg,.png,.webp,.docx,.txt,image/*" />
       <p class="hint">Choose both pay periods together, include a note, or use a note alone. On phones you can choose a photo or use the camera if available. Files stay on this device.</p>
-      <details id="pasteNote"><summary>Paste a note</summary>
-        <label>Schedules or times you can’t study
-          <textarea id="noteText" rows="3" maxlength="60000" autocomplete="off" spellcheck="false"></textarea>
-        </label>
-        <button type="button" id="reviewNote" class="ghost">Review note</button>
-      </details>
       <div class="work-actions">
         <button type="button" class="ghost" id="addUnavailable">Add recurring schedule</button>
         <button type="button" class="ghost" id="addDates">Add specific dates</button>
       </div>
       <p id="workStatus" role="status" class="hint"></p>
+      <p id="ruleChanges" role="status" class="hint"></p>
       <button type="button" id="undoWork" hidden class="ghost">Undo last change</button>
       <div id="schedules"></div>
       <div id="workEditor" hidden></div>
       <details id="actualDates">
         <summary>Review &amp; edit the FTW calendar</summary>
-        <p class="hint">Choose a date to replace all shifts for one job, add a shift or mark a day off. Flexible attendance and study are estimates. Check them against your actual activity.</p>
+        <p class="hint">Choose a date to replace all shifts for one job, add a shift or mark a day off. Calculated shifts, flexible attendance and study are estimates. Check your timesheets and actual activity. Pending hours remain open.</p>
         <div id="calendar"></div>
         <div id="dayDetails" tabindex="-1"></div>
       </details>
@@ -277,7 +279,8 @@
           credit, meeting time and date with the original, including whether any courses were missed.
           Correct any meeting days and times here or in Classes. Check any extraction notices,
           then select <strong>Use these classes</strong>.
-          Existing classes stay in place. For a matching code, select the extra section only if you need both.
+          For a matching code, keep the current entry or add another section. If one course matches,
+          you can replace its credits, dates and meetings. Check linked shifts and any additional approved hours afterward.
           Scanned pages use local text recognition and need extra care.</li>
       <li data-title="Check your name and school" data-brief="Separate multiple schools with semicolons.">
         <strong>Check your name and school.</strong> If you attend more than one school,
@@ -288,13 +291,18 @@
           Each Sunday–Saturday week counts toward the month of its <strong>Friday</strong>.
           For example, September 2026 covers August 30 through September 26. Change the start
           or end date only if you need part of the period.</li>
-      <li data-title="Work &amp; other commitments" data-brief="Import schedules or notes. Select a date to change one shift or day.">
-        Drop or choose both timesheets together, a note alone or a mix. You can also paste a note.
-        Compare recognized text with the original and re-read corrections. Check recurring dates, separate work from other obligations and resolve or exclude unclear items. Enter preferences under each class’s study settings. Review course activities separately. Check the job, your name, dates, source totals and flagged rows before confirming.
-        Or choose <strong>Add recurring schedule</strong> for weekly or alternate weeks, and <strong>Add specific dates</strong> for appointments.
+      <li data-title="Work &amp; other commitments" data-brief="Type your schedule or import files. Select a date to change one day.">
+        Choose <strong>Type or paste your schedule</strong>, write a few sentences and select <strong>Review note</strong>.
+        You can also choose files or drop them on <strong>Choose files</strong>. Include both timesheets if you have them.
+        <span class="guide-paragraph">To set hours around a class, use <strong>Set times by</strong> in review or in a recurring schedule.
+        Check the first or last scheduled class, the gap and the shift length. Reserve travel as Other if you need that time free.
+        Choose hours or no shift for days without class. If you choose Review later or still need to add classes,
+        return to <strong>Edit recurring schedule</strong> to check pending dates.</span>
+        <span class="guide-paragraph">Compare recognized text with the original and re-read corrections. Check your name, job, dates, totals and flagged rows. Resolve or exclude unclear items. Enter study preferences under each class and check course activities separately.</span>
+        <span class="guide-paragraph">For manual entry, choose <strong>Add recurring schedule</strong> for weekly or alternate weeks, or <strong>Add specific dates</strong> for appointments.
         In the <a href="#actualDates">FTW calendar</a>, select Friday and <strong>Replace hours for this date</strong> to swap both 8–10 a.m. and 4–6 p.m. for 1–5 p.m.
         Add more dates in the same edit. <strong>Add another shift</strong> keeps existing hours.
-        Mark a day off or restore the original hours for just that job. For overnight work check the next-day end.</li>
+        Mark a day off or restore the original hours for just that job. For overnight work check the next-day end.</span></li>
       <li data-title="Add your classes" data-brief="Check codes, credits and course dates.">
         <strong>Add your classes</strong> — enter each class code and its credits or review
           the imported classes. Change <strong>Course dates</strong> to update all meetings that
@@ -323,8 +331,8 @@
           The tool calculates end times and can move study around conflicts within the week.
           Check <strong>Scheduled study times</strong> under the class.</li>
       <li data-title="Check the hours summary" data-brief="Compare weekly totals with the report and check notices.">
-        <strong>Check the hours summary</strong> — it shows exactly what the forms will
-          document for the selected dates before you generate them. Compare a typical full week
+        <strong>Check the hours summary.</strong> If any commitments are pending, the tool may have scheduled study or flexible attendance during those hours.
+          Check those dates before downloading. Compare a typical full week
           with <strong>View totals by week</strong> to see how dates and holidays affect the hours.
           Check the <a href="#actualDates">FTW calendar</a> and resolve any overlaps with fixed meetings. Work hours never appear on the forms. Study is limited to recorded
           attendance per class and FTW week, including additional class hours selected.
@@ -343,13 +351,13 @@
   </template>
 
   <script src="lib/pdf-lib.min.js"></script>
-  <script src="work.js?v=8.1.0"></script>
-  <script src="schedule.js?v=8.1.0"></script>
-  <script src="pdffill.js?v=8.1.0"></script>
-  <script src="schedule-import.js?v=8.1.0"></script>
-  <script src="guide.js?v=8.1.0"></script>
-  <script src="upload.js?v=8.1.0"></script>
-  <script src="commitments.js?v=8.1.0"></script>
-  <script src="app.js?v=8.1.0"></script>
+  <script src="work.js?v=8.2.0"></script>
+  <script src="schedule.js?v=8.2.0"></script>
+  <script src="pdffill.js?v=8.2.0"></script>
+  <script src="schedule-import.js?v=8.2.0"></script>
+  <script src="guide.js?v=8.2.0"></script>
+  <script src="upload.js?v=8.2.0"></script>
+  <script src="commitments.js?v=8.2.0"></script>
+  <script src="app.js?v=8.2.0"></script>
 </body>
 </html>

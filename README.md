@@ -1,8 +1,8 @@
 # Bridge to Hope — DHS Hours Auto-Filler
 
-[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v8.1.0** ·
+[Open the tool](https://bth-tools.github.io/bth-pdf-tool/) · **v8.2.0** ·
 [Student quick start](https://bth-tools.github.io/bth-pdf-tool/docs/quick-start.html) ·
-[Guide and testing notes](docs/note-import.md) · [Release history](CHANGELOG.md)
+[Guide and testing notes](docs/class-scheduling.md) · [Release history](CHANGELOG.md)
 
 Bridge to Hope helps student parents prepare First-To-Work attendance and study
 forms. Enter your classes once or import a STAR schedule. You can correct a
@@ -61,7 +61,10 @@ Meetings marked **Uses course dates** follow changes to **Course dates** automat
 Separate meeting ranges, such as a lab that starts later, remain visible and apply
 within the course dates. Clear both **Meeting dates** to use the course range again.
 
-Import adds to your class list. Matching course codes are skipped unless you choose another section. Report month, commitments and
+Import adds to your class list. For a matching code, the default keeps the existing entry.
+You can add another section or replace the credits, dates and meetings of a single match.
+Replacement keeps your study choices and clears the additional approved hours option for that course.
+Report month, commitments and
 form selections remain. Additional approved hours start off. A course without extracted
 meeting days/times defaults to async, including TBA/ONLINE. Mixed scheduled/TBA components do not
 automatically receive extra attendance. Study and automatic async times come from the
@@ -151,9 +154,27 @@ still generates the selected PDFs. It does not enforce a 20- or 30-hour target.
 
 ### Work & Other Commitments
 
-Drop schedules or notes on **Choose files**, or activate it with Enter or Space.
-You can use a note alone, with schedules or before importing STAR. **Paste a note**
-opens the same review. Try “I babysit Tuesdays from 2 pm to 5 pm.” Compare
+Open **Type or paste your schedule** and write a few sentences, for example
+“I work Mon-Fri for 4 hours, 30 minutes after my last class of each day.”
+Select **Review note**. Canceling returns you to your draft. **Discard note**,
+confirmation and reloading the page clear the typed note.
+
+Check the class and shift on each date. The gap can stay available for study
+and flexible attendance or count as **Other** for travel. On days without a
+scheduled class, choose no shift, specific hours or **Review later**. You can
+answer once for matching days or change a single date. Pending hours stay open.
+If you enter classes later, return to **Edit recurring schedule** and check the
+calendar. A calculated shift is an estimate. Verify actual hours against your records.
+
+For manual entry, choose **Add recurring schedule** and use **Set times by**.
+Keep clock times or start after a class or finish before one. The first class
+has the earliest start and the last has the latest end. Scheduled online classes
+count. Flexible attendance, additional hours and study cannot trigger a shift.
+Course dates, meeting dates and observed holidays can change which class counts.
+For overnight class-based hours, edit the date of the triggering class.
+
+You can also drop schedules or notes on **Choose files**, or activate it with Enter or Space.
+Try “I babysit Tuesdays from 2 pm to 5 pm.” Compare
 each suggestion to the source. Check type, time blocks, the next-day box and
 the scope of repeating entries. A blank first or last date leaves that side
 unbounded. Exclude anything you do not want to apply. Remove or split an entry,
@@ -199,7 +220,7 @@ Use **Add recurring schedule** for weekdays. Add separate blocks for 8–10 a.m.
 and 4–6 p.m. Optional dates limit repetition. Every other week uses the
 Sunday–Saturday week containing your anchor date. **Add specific dates** accepts
 a date, several dates, ranges or a combination. Select **Ends next day** for
-10 p.m. to midnight or to 6 a.m. Edit an overnight shift on its starting date.
+10 p.m. to midnight or to 6 a.m. Edit a fixed overnight shift on its starting date.
 
 **Changed just this Friday?** Open the FTW calendar and select Friday. Under
 that job choose **Replace hours for this date**, enter 1–5 p.m. and apply.
@@ -458,13 +479,15 @@ node _dev_holidays_test.js
 node _dev_scheduling_test.js
 node _dev_import_test.js
 node _dev_work_test.js
-# Run the five Node suites:
+node _dev_notes_test.mjs
+node _dev_relative_test.mjs
+# Run all Node suites:
 npm test
 ```
 
 Run `npm run test:notes` for upload, note and local recognition checks. Set
 `BTH_KIT` to an external unpacked workflow kit to include the three student
-workflows and December exception test. [Test notes and limitations](docs/note-import.md).
+workflows and December exception test. [Class-based examples, test notes and limitations](docs/class-scheduling.md).
 
 For the guide and payroll browser suites, run `npm run test:browser` (or `node _dev_guide_test.js` and `node _dev_work_browser.js`)
 with Chrome installed and `playwright` available on the Node module path.

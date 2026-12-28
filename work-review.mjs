@@ -1,10 +1,12 @@
-import {readWork,previewPage,interpret} from "./import-reader.mjs?v=8.1.0";
+import {readWork,previewPage,interpret} from "./import-reader.mjs?v=8.2.0";
 
-import {noteEditor,mergeNotes} from "./note-review.mjs?v=8.1.0";
+import {noteEditor,mergeNotes} from "./note-review.mjs?v=8.2.0";
+
+const countLabel=(n,word)=>n+" "+word+(n===1?"":"s");
 
 // A file proposes a set of shifts per start date. Resolve against a draft
 // ledger, including earlier files in this selection. Cancel drops the draft.
-export function reconcile(W,rules,files,decisions) {
+export function reconcile(W,rules,files,decisions,fixedAt) {
   const next=structuredClone(rules),questions=[];
   let duplicates=0;
   const key=b=>b.startMin+"-"+b.endMin;
@@ -27,14 +29,14 @@ export function reconcile(W,rules,files,decisions) {
     const ranges=file.cover?[file.cover]:[...groups.keys()].map(date=>({from:date,until:date}));
     for(const range of ranges)if(!job.coverage.some(r=>r.from===range.from&&r.until===range.until))job.coverage.push(range);
     for(const [date,blocks] of groups) {
-      const previous=W.actual(job,date);
+      const previous=W.plan(job,date,fixedAt?.(date)).blocks;
       const same=b=>previous.some(p=>key(p)===key(b));
       const clean=blocks.filter(b=>!same(b));
       const incoming=blocks.map(b=>key(b)+b.source.type).sort();
       const existing=previous.map(b=>key(b)+(b.source?.type||"Manual")).sort();
       const exact=JSON.stringify(incoming)===JSON.stringify(existing);
       if(exact){duplicates+=blocks.length;continue;}
-      const hasPrior=previous.length||job.changes[date]||job.dated[date]||job.corrected?.includes(date);
+      const hasPrior=previous.length||job.relative&&W.applies(job,date)||job.changes[date]||job.dated[date]||job.corrected?.includes(date);
       const id=JSON.stringify([file.index,job.id,date,incoming,existing]);
       const choice=decisions.get(id);
       if(hasPrior) {
@@ -64,6 +66,7 @@ export async function review(files,rules,cfg,ui) {
   const dialog=$("workReview"),content=$("reviewContent"),progress=$("readProgress");
   const controller=new AbortController(),signal=controller.signal;
   function close(applied=false) {
+    if(applied)ui.clearDraft();
     controller.abort();dialog.close();content.replaceChildren();progress.textContent="";
     dialog.oncancel=$("cancelWork").onclick=null;
     ui.finish(applied?"":"Import canceled. Your schedules are unchanged.");
@@ -238,7 +241,7 @@ export async function review(files,rules,cfg,ui) {
       $("workStatus").textContent="Already included. Your schedules and corrections are unchanged.";
       return;
     }
-    save(draft.next,"Commitments confirmed. "+draft.duplicates+" duplicate(s) skipped.");
+    save(draft.next,"Commitments confirmed. "+draft.duplicates+(draft.duplicates===1?" duplicate skipped.":" duplicates skipped."));
   },"primary");
   function totals(ledger) {
     const res=S.compute({...cfg,commitments:ledger});
@@ -246,7 +249,7 @@ export async function review(files,rules,cfg,ui) {
     const work=days.reduce((s,d)=>s+d.workMin,0);
     const blocked=W.minutes(days.flatMap(d=>d.blocked));
     if(res.error)return "Work "+hrs(work)+" · Blocked "+hrs(blocked)+" · Check classes to preview attendance.";
-    return "Work "+hrs(work)+" · Blocked "+hrs(blocked)+" · Attendance "+hrs(W.minutes(res.attendanceRows))+" · Study "+hrs(W.minutes(res.studyRows))+" · "+res.conflicts.length+" overlaps"+
+    return "Work "+hrs(work)+" · Blocked "+hrs(blocked)+" · Attendance "+hrs(W.minutes(res.attendanceRows))+" · Study "+hrs(W.minutes(res.studyRows))+" · "+countLabel(res.conflicts.length,"overlap")+
       res.conflicts.map(c=>" · "+c.date+" "+c.meeting.code+" / "+c.entry.label+" "+c.minutes+" min").join("");
   }
   const before=totals(rules);
@@ -293,7 +296,7 @@ export async function review(files,rules,cfg,ui) {
       if(differing&&!mismatch.checked)problem="Resolve or acknowledge the source total difference.";
       if(accepted.length&&(!target.value||job&&!job.label.value.trim()))problem="Choose a job for each file and name any new jobs.";
       summary.textContent=(src.cover?"Source period "+span(src.cover):"Only listed dates establish coverage")+
-        " · "+dates.length+" workdays · "+accepted.length+" blocks · "+hrs(minutes)+
+        " · "+countLabel(dates.length,"workday")+" · "+countLabel(accepted.length,"block")+" · "+hrs(minutes)+
         (src.control!=null?" · Source total "+hrs(src.control):" · No source total")+
         (src.payroll?" · Visible rows "+hrs(src.visibleMin):"")+" · "+pending+" unresolved";
       if(dates.length) {
@@ -303,7 +306,7 @@ export async function review(files,rules,cfg,ui) {
       count+=accepted.length;
       proposals.push({id:target.value,label:job?.label.value.trim(),index,cover:src.cover,rows:accepted,corrected});
     }
-    const draft=reconcile(W,rules,proposals,decisions);
+    const draft=reconcile(W,rules,proposals,decisions,ui.fixed);
     const merged=mergeNotes(W,draft,noteForms.flatMap(src=>src.noteRows),ui,first,end);
     count+=merged.count;
     if(merged.problem)problem=merged.problem;
@@ -328,9 +331,28 @@ export async function review(files,rules,cfg,ui) {
     if(!count)problem=problem||"No commitments selected.";
     effect.replaceChildren();
     flagged+=noteForms.flatMap(src=>src.noteRows).filter(r=>!r.choice.value).length;
-    note(effect,flagged+" flagged · "+draft.duplicates+" duplicates skipped");
+    note(effect,flagged+" flagged · "+countLabel(draft.duplicates,"duplicate")+" skipped");
     note(effect,"Selected dates before · "+before);
     note(effect,"Proposed · "+totals(draft.next));
+    // Include the final dates after attaching actual hours and corrections,
+    // even if the recurring rule came from a different file or an earlier edit.
+    for(const job of draft.next.filter(r=>r.relative)){
+      const changes=[];
+      for(const date of W.range(period.startISO,period.endISO)){
+        if(date<first||date>end)continue;
+        const plan=W.plan(job,date,ui.fixed(date));
+        if(plan.pending||plan.skipped||plan.fallback||plan.override||job.changes[date]){
+          const hours=plan.blocks.map(b=>ui.describe(b,date)).join(", ");
+          changes.push(date+" · "+(plan.pending?"Pending · "+plan.pending:hours||"No shift")+
+            (plan.pending&&hours?" · "+hours:""));
+        }
+      }
+      if(changes.length){
+        const details=el(effect,"details");
+        el(details,"summary",job.label+" · Check exceptions and days without a class ("+changes.length+")");
+        changes.forEach(line=>note(details,line));
+      }
+    }
     for(const job of draft.next) {
       if(!job.coverage?.length)continue;
       const gaps=W.gaps(job.coverage,period.startISO,period.endISO);

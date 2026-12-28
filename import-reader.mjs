@@ -148,7 +148,7 @@ export async function readSchedule(file,status,signal=new AbortController().sign
 function workbook(data,signal) {
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted();
-    const worker=new Worker(new URL("./sheet-reader.js?v=8.1.0",import.meta.url));
+    const worker=new Worker(new URL("./sheet-reader.js?v=8.2.0",import.meta.url));
     const fail=()=>finish(null);
     const timer=setTimeout(fail,30000);
     function finish(value) {
@@ -167,7 +167,7 @@ function guidance(message) {
   return Object.assign(Error(),{guidance:message});
 }
 export async function interpret(pages,format) {
-  const {parseWork}=await import("./work-import.mjs?v=8.1.0");
+  const {parseWork}=await import("./work-import.mjs?v=8.2.0");
   const text=pages.map(p=>p.text??p.rows.map(r=>r.join("\t")).join("\n")).join("\n");
   if(/my pathway registration|when\s*\/\s*where\s*:/i.test(text)&&/credits\s*:|campus\s*:|crn\s*:/i.test(text))
     throw guidance("This looks like a STAR registration. Use Import a STAR schedule instead.");
@@ -179,7 +179,7 @@ export async function interpret(pages,format) {
     return {...base,...parseWork(pages),names:owner?[owner]:[]};
   }
   if(text.length>60000)throw guidance("Split long notes into shorter files of up to 60,000 characters.");
-  const {parseNote}=await import("./note-import.mjs?v=8.1.0");
+  const {parseNote}=await import("./note-import.mjs?v=8.2.0");
   const lines=pages.flatMap(p=>(p.text.trim()?p.text.trim().split(/\r?\n/).filter(t=>t.trim()):[""]).map((text,i)=>({...p,text,place:p.place+(p.text.includes("\n")?" · line "+(i+1):"")})));
   let parsed;
   try {parsed=parseNote(lines,window.BTHWork);}
@@ -189,7 +189,7 @@ export async function interpret(pages,format) {
 }
 
 export async function readWork(file,status,signal) {
-  const {csv}=await import("./work-import.mjs?v=8.1.0");
+  const {csv}=await import("./work-import.mjs?v=8.2.0");
   signal.throwIfAborted();
   if(file.size>30*1024*1024) throw guidance("Split files larger than 30 MB.");
   let pages,format="sheet";
@@ -200,7 +200,7 @@ export async function readWork(file,status,signal) {
   } else if(/\.docx$/i.test(file.name)) {
     format="note";
     try {
-      const {wordNote}=await import("./word-note.mjs?v=8.1.0");
+      const {wordNote}=await import("./word-note.mjs?v=8.2.0");
       pages=await wordNote(file,signal);
     } catch {throw guidance("Try a smaller unlocked DOCX, save as UTF-8 TXT, or paste the note.");}
   } else if(/\.txt$/i.test(file.name)) {

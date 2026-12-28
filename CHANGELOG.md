@@ -1,5 +1,13 @@
 # Release notes
 
+## v8.2.0 — December 27, 2026
+
+- Type a schedule in Work & Other Commitments. Cancel to keep the draft or discard it explicitly.
+- Review a shift relative to a scheduled class, including its gap, length or clock endpoint. The recurring editor offers the same choices.
+- Check the triggering class and times by date. Reserve travel as Other and choose what happens on class-free days.
+- Keep pending dates visible through calendar edits and download review. Replace a single matching course during STAR review without losing study choices or job corrections.
+- [Examples, verification and limits](docs/class-scheduling.md)
+
 ## v8.1.0 — December 27, 2026
 
 - Drop files or use the same keyboard-accessible picker in STAR and Work & Other Commitments.

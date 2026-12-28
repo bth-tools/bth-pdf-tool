@@ -242,10 +242,11 @@
       '<label class="field-day"><span class="field-caption">Day</span><select class="m-day">' + dayOpts + "</select></label>" +
       '<label class="field-start"><span class="field-caption">Starts</span><input class="m-start" type="time" /></label>' +
       '<label class="field-end"><span class="field-caption">Ends</span><input class="m-end" type="time" /></label>' +
-      '<button class="del" type="button" title="Remove this meeting">×</button>';
+      '<button class="del" type="button" title="Remove this meeting" aria-label="Remove this meeting">×</button>';
     row.querySelector(".del").addEventListener("click", function () {
+      const active=el.classList.contains(row);
       row.remove();
-      if (el.classList.contains(item)) refreshPlaceholders();
+      if (active) refreshPlaceholders();
     });
     row.insertAdjacentHTML("beforeend", '<details class="meeting-dates"><summary></summary>' +
       '<p class="hint">Set dates here only if this meeting runs for part of the course. Clear both to follow the course dates.</p>' +
@@ -310,7 +311,7 @@
       '<div class="class-row" data-step="7">' +
         '<label class="field-code"><span class="field-caption">Class code</span><input class="c-code" type="text" placeholder="e.g. ACC 201" autocomplete="off" /></label>' +
         '<label class="field-credits"><span class="field-caption">Credits</span><select class="c-credits">' + creditOpts + "</select></label>" +
-        '<button class="del" type="button" title="Remove class">×</button>' +
+        '<button class="del" type="button" title="Remove class" aria-label="Remove class">×</button>' +
       "</div>" +
       '<label class="check meets-line" data-step="8">' +
         '<input class="c-meets" type="checkbox" /> Does this class meet in person or online at scheduled times?' +
@@ -369,7 +370,9 @@
     updateMode();
     meets.addEventListener("change", updateMode);
     item.addEventListener("input", refreshPlaceholders);
-    item.addEventListener("change", refreshPlaceholders);
+    // A second render on text-field blur can remove a calendar button
+    // between pointerdown and click. Only mode changes create new fields.
+    meets.addEventListener("change", refreshPlaceholders);
     el.classList.appendChild(item);
     return item;
   }
@@ -746,7 +749,14 @@
         setStatus(res.error.message, "err");
         return;
       }
-      if (res.conflicts.length && !window.confirm(res.conflicts.length+" fixed class overlap(s) remain. Fixed meetings will print unchanged. Continue downloading? Cancel to review.")) {
+      const pending=Object.values(res.calendar).filter(d=>d.issues.length&&(!cfg.startDate||d.date>=cfg.startDate)&&(!cfg.endDate||d.date<=cfg.endDate));
+      if(pending.length&&!window.confirm("Some commitments are unresolved on "+pending.map(d=>d.date).join(", ")+". Study or flexible attendance may fall during those hours. Download these provisional forms anyway?")){
+        setStatus("Review pending dates in the FTW calendar before downloading.", "warn");
+        $("actualDates").open=true;
+        $("actualDates").scrollIntoView({block:"center"});
+        return;
+      }
+      if (res.conflicts.length && !window.confirm(res.conflicts.length+(res.conflicts.length===1?" fixed class overlap remains.":" fixed class overlaps remain.")+" Fixed meetings will print unchanged. Continue downloading? Cancel to review.")) {
         setStatus("Review the overlaps in Hours summary.", "warn");
         $("overlaps").scrollIntoView({block:"center"});
         return;
@@ -801,7 +811,7 @@
       }
 
       var schedulingNote = (res.conflicts.length || res.shortfalls.length || res.warnings.length)
-        ? " Review the scheduling notices above; the PDFs contain the hours that could be recorded." : "";
+        ? " Review the scheduling notices above. Check the hours on each form." : "";
       if (skippedEmpty) schedulingNote += " Empty forms were not downloaded.";
       var noun = jobs.length === 1 ? "PDF" : jobs.length + " PDFs";
       if (continued > 0) {
@@ -810,7 +820,7 @@
           (continued === 1 ? "" : "s") + " ending “_continued” — sign and submit " +
           (continued === 1 ? "it" : "them") + " too." + schedulingNote, "warn");
       } else {
-        setStatus("Done. " + noun + " downloaded. Sign them in Adobe after opening." + schedulingNote, schedulingNote ? "warn" : "ok");
+        setStatus("Done. " + noun + " downloaded. Open each PDF in a reader that supports signing." + schedulingNote, schedulingNote ? "warn" : "ok");
       }
       el.status.dispatchEvent(new Event("formsready"));
     } catch (e) {
@@ -846,13 +856,15 @@
       review.onkeydown=e=>{if(e.key==="Escape")cancel.click();};
       review.replaceChildren(cancel);review.hidden=false;cancel.focus();
       try {
-        const reader=await import("./import-reader.mjs?v=8.1.0");
+        const reader=await import("./import-reader.mjs?v=8.2.0");
         const result=await reader.readSchedule(file,message=>{
           if(!controller.signal.aborted)status.textContent=message;
         },controller.signal);
         controller.signal.throwIfAborted();
         if(!result.courses.length)throw new Error("No supported course entries were found. Try the STAR print view, or enter your classes manually.");
-        status.textContent="Found "+result.courses.length+" courses across "+result.pages+" pages."+(result.ocr?" Scanned text was recognized: check every field against the original.":" Review before using this information.");
+        status.textContent="Found "+result.courses.length+(result.courses.length===1?" course":" courses")+
+          (result.pages===1?" on 1 page.":" across "+result.pages+" pages.")+
+          (result.ocr?" Check every field against the scanned original.":" Review before using this information.");
         originalUrl=URL.createObjectURL(file);
         var source=document.createElement("a");source.href=originalUrl;source.target="_blank";source.rel="noopener";source.textContent="Open original schedule for comparison";review.appendChild(source);
         var info=document.createElement("div");info.className="grid2";review.appendChild(info);
@@ -879,21 +891,29 @@
           updateMode();
           c.notes.forEach(function(note){var n=document.createElement("p");n.className="class-error";n.textContent=note;box.appendChild(n);});
           var details=document.createElement("details"),summary=document.createElement("summary"),text=document.createElement("pre");summary.textContent="Extracted source text";text.textContent=c.source;details.append(summary,text);box.appendChild(details);
-          const duplicate=document.createElement("label");duplicate.className="check";
-          const include=document.createElement("input");include.type="checkbox";
-          duplicate.append(include,"Add another section of this existing course. Leave unchecked to keep only the current entry.");
+          const duplicate=document.createElement("label");
+          const action=document.createElement("select");action.className="star-match";
+          duplicate.append("This course code is already in Classes",action);
           box.append(duplicate);
+          let matches=[];
           function match(){
-            const same=readClasses().some(existing=>existing.code.toUpperCase()===code.value.trim().toUpperCase());
-            duplicate.hidden=!same;
-            return same;
+            const key=code.value.trim().toUpperCase();
+            const found=Array.from(el.classList.querySelectorAll(".class-item")).filter(item=>
+              key&&item.querySelector(".c-code").value.trim().toUpperCase()===key);
+            if(found.length!==matches.length||found.some((item,i)=>item!==matches[i])){
+              matches=found;
+              action.replaceChildren(new Option("Keep the current entry","keep"),new Option("Add another section","add"));
+              if(matches.length===1)action.add(new Option("Replace credits, dates and meetings. Keep study choices.","replace"));
+            }
+            duplicate.hidden=!found.length;
+            return matches[0];
           }
           code.addEventListener("input",match);match();
-          return {editor:editor,code:code,credits:credits,from:from,until:until,mode:mode,match,include};
+          return {editor:editor,code:code,credits:credits,from:from,until:until,mode:mode,match,action};
         });
         var check=document.createElement("label");check.className="check import-confirm";var confirmed=document.createElement("input");confirmed.type="checkbox";check.append(confirmed,document.createTextNode("I checked the extracted information against my schedule."));review.appendChild(check);
         var apply=document.createElement("button");apply.type="button";apply.className="primary";apply.textContent="Use these classes";review.appendChild(apply);
-        var note=document.createElement("p");note.className="hint";note.textContent="Adds to your classes. Commitments, report month and form selection are kept. You can edit all imported information before generating.";review.appendChild(note);
+        var note=document.createElement("p");note.className="hint";note.textContent="Matching courses stay as entered unless you choose another option. Replacing a course recalculates linked shifts and clears additional approved hours for that course. Check your dates and study choices afterward.";review.appendChild(note);
         var issue=document.createElement("p");issue.className="class-error";issue.hidden=true;issue.setAttribute("role","alert");review.appendChild(issue);
         if(work.mismatch(result.name)){
           issue.hidden=false;
@@ -903,8 +923,10 @@
           var error=!confirmed.checked?"Check the review box after comparing with your schedule.":"";
           if(work.mismatch(result.name)||work.mismatch(name.value))
             error="This registration and the current student do not match. Check the original or start a separate session.";
-          const additions=entries.filter(e=>!e.match()||e.include.checked);
-          additions.forEach(function(e){if(!e.code.value.trim()||![1,2,3,4].includes(Number(e.credits.value)))error="Each course needs a code and 1–4 credits.";
+          const additions=entries.filter(e=>!e.match()||e.action.value==="add");
+          const replacements=entries.filter(e=>e.match()&&e.action.value==="replace");
+          if(new Set(replacements.map(e=>e.match())).size!==replacements.length)error="Choose just one replacement for each course.";
+          additions.concat(replacements).forEach(function(e){if(!e.code.value.trim()||![1,2,3,4].includes(Number(e.credits.value)))error="Each course needs a code and 1–4 credits.";
             if(e.from.value&&e.until.value&&e.from.value>e.until.value)error="A course start date is after its end date.";});
           if(error){issue.textContent=error;issue.hidden=false;return;}
           for (const item of el.classList.querySelectorAll(".class-item")) {
@@ -913,10 +935,24 @@
           }
           el.name.value=name.value.trim();el.institution.value=institution.value.trim();
           showInstitutionPrint();
+          for(const replacement of replacements){
+            const item=replacement.match();
+            item.querySelector(".c-credits").value=replacement.credits.value;
+            item.querySelector(".c-from").value=replacement.from.value;
+            item.querySelector(".c-until").value=replacement.until.value;
+            item.querySelector(".c-remainder").checked=false;
+            item.querySelector(".meeting-list").replaceChildren(...replacement.editor.querySelectorAll(".meeting-row"));
+            const scheduled=replacement.mode.value==="scheduled";
+            item.querySelector(".c-meets").checked=scheduled;
+            item.classList.toggle("scheduled",scheduled);
+            showMeetings(item,scheduled);
+            item.querySelector(".course-dates").dispatchEvent(new Event("input"));
+          }
           additions.forEach(function(e){addClassRow(e.code.value.trim(),e);});
           refreshPlaceholders();
           close();
-          status.textContent="Added "+additions.length+" "+(additions.length===1?"course":"courses")+". Kept existing classes. Check any matching course codes. Additional approved hours start off for new courses. ";
+          status.textContent="Added "+additions.length+" "+(additions.length===1?"course":"courses")+". "+
+            (replacements.length?"Updated "+replacements.map(e=>e.code.value).join(", ")+". Check linked shifts and any additional approved hours. ":"Kept existing classes. Check any matching course codes. Additional approved hours start off for new courses. ");
           var jump=document.createElement("a");
           jump.href="#classList";jump.textContent="Edit classes";
           status.appendChild(jump);
@@ -953,7 +989,6 @@
       labelMonths(); syncPeriodDates(true); refreshPlaceholders();
     });
     [el.startDate, el.endDate].forEach(function (n) {
-      n.addEventListener("change", function () { checkDates(); refreshPlaceholders(); });
       n.addEventListener("input", function () { checkDates(); refreshPlaceholders(); });
     });
     [el.name, el.institution].forEach(function (n) {

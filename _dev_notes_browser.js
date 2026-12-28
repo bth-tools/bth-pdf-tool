@@ -241,7 +241,7 @@ async function run(browser,url) {
       console.log("PASS",c.id,"work/blocked/fixed/async/study",W.minutes(rows.filter(x=>x.kind==="work")),W.minutes(rows),
         W.minutes(base.a.filter(x=>x.fixed)),W.minutes(base.a.filter(x=>!x.fixed)),W.minutes(base.s),"PDF rows",pdf[816].length,pdf[817].length,pdf[819].length);
       await work([fileFor(c.id,word?/^\d+.*\.txt$/:/\.docx$/)],true);
-      assert.match(await $(".import-effect").innerText(),new RegExp(base.rules.length+" duplicates"));
+      assert.match(await $(".import-effect").innerText(),new RegExp(base.rules.length+(base.rules.length===1?" duplicate skipped":" duplicates skipped")));
       await confirm();
       assert.deepEqual(schedule(await state()),reference);
       assert.deepEqual(await forms(c,base),pdfReference);
@@ -303,7 +303,7 @@ async function run(browser,url) {
       else {await confirm();assert.equal(await $("#schedules .job-summary").count(),2);await click("#undoWork");}
     }
     await work([note]);await p.fill(".note-item .u-end","16:45");await confirm();
-    await work([{...note,name:"changed.txt"}]);assert.match(await $(".import-effect").innerText(),/1 duplicates/);
+    await work([{...note,name:"changed.txt"}]);assert.match(await $(".import-effect").innerText(),/1 duplicate skipped/);
     await confirm();assert.equal((await state()).rules[0].blocks[0].endMin,1005);
     await start();
     await click("#pasteNote summary");await p.fill("#noteText","I work Mondays 8 am to noon.");await click("#reviewNote");
@@ -382,6 +382,185 @@ async function run(browser,url) {
     }
     console.log("PASS native note, scanned note, rotated typed JPEG, blank image and corrected text");
   }
+  async function relativeSchedules(){
+    const sentence="I work Mon-Fri for 4 hours, 30 minutes after my last class of each day.";
+    const student={id:"class",name:"Example Student",school:"Sample College"};
+    const native=await PDFDocument.create();
+    native.addPage().drawText(sentence,{x:30,y:650,size:12});
+    const {CFB}=require("./lib/sheets/xlsx.full.min.js");
+    const word=table=>{
+      const zip=CFB.utils.cfb_new();
+      const para=t=>"<p><r><t>"+t+"</t></r></p>";
+      const body=table?"<tbl><tr><tc>"+para("Work")+"</tc><tc>"+para(sentence)+"</tc></tr></tbl>":para(sentence);
+      CFB.utils.cfb_add(zip,"word/document.xml",Buffer.from("<document><body>"+body+"</body></document>"));
+      return fixture("schedule.docx",CFB.write(zip,{type:"buffer",fileType:"zip"}),"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    };
+    const inputs=["typed","paste",fixture("schedule.txt",sentence),fixture("schedule.pdf",await native.save(),"application/pdf"),word(false),word(true)];
+    const trigger=d=>'[data-trigger="2026-10-0'+d+'"]';
+    const cell=d=>'[data-date="2026-10-0'+d+'"]';
+    async function enterClasses(){
+      await $(".c-code").fill("SCI 100");
+      await $(".c-meets").check();
+      for(const [day,a,b] of [[1,660,720],[1,540,600],[2,780,870],[3,600,705],[4,780,870]]){
+        if(a!==660)await click(".add-meeting");
+        const row=$(".meeting-row").last();
+        await row.locator(".m-day").selectOption(String(day));
+        await row.locator(".m-start").fill(clock(a));
+        await row.locator(".m-end").fill(clock(b));
+      }
+      await click("#addClass");await $(".c-code").last().fill("ART 200");
+    }
+    async function begin(){
+      await start();
+      await p.fill("#name",student.name);await p.fill("#institution",student.school);
+      await p.fill("#startDate","2026-10-04");await p.fill("#endDate","2026-10-10");
+    }
+    let reference;
+    for(const input of inputs){
+      await begin();await enterClasses();
+      if(input==="paste"){
+        await click("#howToBtn");await $(".guide-jump").nth(5).click();
+        await $(".guide-info").nth(5).click();
+        assert.match(await $("#guideDetails").innerText(),/Type or paste your schedule/);
+      }
+      if(typeof input==="string"){
+        await click("#pasteNote summary");await $("#noteText").focus();
+        if(input==="typed")await p.keyboard.type(sentence);
+        else {
+          await p.context().grantPermissions(["clipboard-write"],{origin:url});
+          await p.evaluate(s=>navigator.clipboard.writeText(s),sentence);
+          await p.keyboard.press("Control+v");
+        }
+        await click("#reviewNote");await $(".import-effect").waitFor();
+        await click("#cancelWork");assert.equal(await $("#noteText").inputValue(),sentence);
+        await click("#reviewNote");
+      }else await work([input]);
+      await $(".import-effect").waitFor();
+      assert.match(await $(".rule-description").innerText(),/Monday through Friday.*30 minutes.*4 hours/);
+      assert.match(await $(trigger(9)).innerText(),/no scheduled class on Friday/);
+      assert(await $("#workReview .primary").isDisabled());
+      await $(".reserve-gap").selectOption("yes");
+      await $(".no-class").selectOption("skip");
+      assert.match(await $(".import-effect").innerText(),/Work 16 h · Blocked 18 h/);
+      if(input==="typed"){
+        await $(".no-class").selectOption("hours");
+        await $(".class-timing > .grid2 .answer-start").fill("08:00");
+        await $(".class-timing > .grid2 .answer-end").fill("12:00");
+        assert.match(await $(".import-effect").innerText(),/Work 20 h · Blocked 22 h/);
+        await $(".reserve-gap").selectOption("no");
+        assert.match(await $(".import-effect").innerText(),/Work 20 h · Blocked 20 h/);
+        await $(".reserve-gap").selectOption("yes");await $(".no-class").selectOption("skip");
+        for(const theme of ["system","light","dark"]){
+          await p.evaluate(t=>{themeSelect.value=t;themeSelect.dispatchEvent(new Event("change"));},theme);
+          for(const [width,zoom] of [[320,1],[390,1],[1440,2],[1440,1]]){
+            await p.setViewportSize({width,height:900});
+            await p.evaluate(z=>document.documentElement.style.zoom=z,zoom);
+            assert(await $("#workReview").evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=innerWidth+1),theme+" "+width+" "+zoom);
+            if(output&&theme==="light"&&zoom===1)await p.screenshot({path:path.join(output,"review-"+width+".png")});
+          }
+        }
+      }
+      await confirm();assert.equal(await $("#noteText").inputValue(),"");
+      const r=await state();
+      const week=r.days.slice(8,13);
+      assert.deepEqual(week.map(d=>d.entries.map(b=>[b.kind,b.startMin,b.endMin])),
+        [720,870,705,870,null].map(t=>t?[["other",t,t+30],["work",t+30,t+270]]:[]));
+      await click(cell(5));assert.match(await $("#dayDetails").innerText(),/Calculated.*12:30pm.*4:30pm.*SCI 100/);
+      const downloaded=await forms(student,r,input==="typed"?"typed":null);
+      if(reference)assert.deepEqual(downloaded,reference);
+      reference=downloaded;
+      if(input==="typed"){
+        await $(".m-end").nth(2).fill("15:15");
+        assert.equal((await state()).days[9].entries[1].startMin,945);
+        await click(cell(6));await $("#dayDetails").getByText("Replace hours for this date").click();
+        await p.fill("#workEditor .u-start","17:00");await p.fill("#workEditor .u-end","20:00");await click(".save-work");
+        await $(".m-end").nth(2).fill("15:45");
+        assert.deepEqual((await state()).days[9].entries.map(b=>[b.startMin,b.endMin]),[[1020,1200]]);
+        await $("#dayDetails").getByText("Restore regular hours").click();await click(".save-work");
+        assert.equal((await state()).days[9].entries[1].startMin,975);
+        await work([inputs[2]]);await $(".reserve-gap").selectOption("yes");
+        assert.match(await $(".import-effect").innerText(),/1 duplicate skipped/);await confirm();
+        assert.equal((await state()).rules.length,1);
+      }
+    }
+    await begin();await work([inputs[2]]);await $(".reserve-gap").selectOption("no");await confirm();
+    assert.match(await $(cell(5)).innerText(),/Pending/);
+    await click("#undoWork");assert.equal((await state()).rules.length,0);
+    await work([inputs[2]]);await $(".reserve-gap").selectOption("no");await confirm();
+    await enterClasses();assert.equal((await state()).days[8].workMin,240);
+    await $("#schedules").getByText("Edit recurring schedule").click();
+    await $("#workEditor .no-class").selectOption("skip");await click(".save-work");
+    assert.equal((await state()).days[12].issues.length,0);
+    await click("#pasteNote summary");await p.fill("#noteText",sentence);await click("#discardNote");
+    assert.equal(await $("#noteText").inputValue(),"");
+    await p.fill("#noteText",sentence);await p.reload();assert.equal(await $("#noteText").inputValue(),"");
+    await begin();await enterClasses();await click("#addUnavailable");
+    for(let i=1;i<=5;i++)await $("#workEditor .work-day").nth(i).check();
+    await $(".time-method").selectOption("after");await p.fill(".class-duration","240");
+    await p.fill(".class-delay","30");await $(".reserve-gap").selectOption("yes");
+    await $(".no-class").selectOption("skip");await click(".save-work");
+    assert.deepEqual(await forms(student,await state()),reference);
+    const registration=async end=>{
+      const pdf=await PDFDocument.create();
+      pdf.addPage().drawText(["Example Student | Program","SCI 100: Science","Campus: Hilo",
+        "When/Where: M (0900 to "+end+") / ROOM","Credits: 3","Start date: AUG 24 2026","End date: DEC 18 2026"].join("\n"),{x:36,y:740,size:14,lineHeight:22});
+      await p.setInputFiles("#scheduleFile",fixture("registration.pdf",await pdf.save(),"application/pdf"));
+      await $(".import-confirm input").check();
+      if(end==="1145")await $(".star-match").selectOption("replace");
+      await click("#importReview .primary");
+    };
+    await begin();await work([inputs[2]]);await $(".reserve-gap").selectOption("no");await confirm();
+    await registration("1030");assert.equal((await state()).days[8].entries[0].startMin,660);
+    await registration("1145");assert.equal((await state()).days[8].entries[0].startMin,735);
+    assert.equal(await $("#classList .class-item").count(),1);
+    assert.match(await $("#ruleChanges").innerText(),/2026-10-05/);
+    await p.selectOption("#month","10");assert.match(await $("#calendar").innerText(),/Pending/);
+    await p.selectOption("#month","9");assert.equal((await state()).days[8].entries[0].startMin,735);
+    assert.match(await $("#scheduleNotices").innerText(),/pending/);
+    const decline=async dialog=>{assert.match(dialog.message(),/provisional/);await dialog.dismiss();};
+    p.removeAllListeners("dialog");p.once("dialog",decline);
+    await click("#generate");assert.match(await $("#status").innerText(),/pending dates/);
+    p.on("dialog",dialog=>dialog.accept());
+    await begin();await enterClasses();await work([inputs[2]]);
+    await $(".reserve-gap").selectOption("yes");
+    await $(trigger(6)+" .date-answer").selectOption("hours");
+    await $(trigger(6)+" .answer-start").fill("17:00");await $(trigger(6)+" .answer-end").fill("20:00");
+    await $(trigger(9)+" .date-answer").selectOption("skip");await confirm();
+    const corrected=await state();
+    assert.deepEqual(corrected.days[9].entries.map(b=>[b.startMin,b.endMin]),[[1020,1200]]);
+    assert.equal(corrected.days[12].skipped.length,1);
+    await work([fixture("unclear.txt","I work four hours after class. I pick up my kids an hour after my last class.")]);
+    assert.equal(await $(".note-choice").count(),2);assert(await $("#workReview .primary").isDisabled());
+    assert.match(await $("#reviewContent").innerText(),/free again/);await click("#cancelWork");
+    await begin();await enterClasses();await work([inputs[2]]);await $(".reserve-gap").selectOption("yes");
+    await $(".no-class").selectOption("skip");await confirm();
+    const reported=fixture("actual.csv","Date,Reported Start,Reported End\n2026-10-05,9 AM,11 AM","text/csv");
+    await work([reported]);await $(".target-job").selectOption({index:1});
+    await $(".revision").selectOption("replace");await confirm();
+    const ledger=async()=>(await state()).days.map(d=>[d.workMin,d.blocked]);
+    const actual=await ledger();assert.deepEqual(actual[8],[120,[{startMin:540,endMin:660}]]);
+    await begin();await enterClasses();await work([reported]);await confirm();
+    await work([inputs[2]]);await $(".reserve-gap").selectOption("yes");
+    await $(".no-class").selectOption("skip");await $(".note-target").selectOption({index:1});await confirm();
+    assert.deepEqual(await ledger(),actual);
+    await begin();await enterClasses();
+    const image=await p.evaluate(()=>{
+      const canvas=document.createElement("canvas");canvas.width=1500;canvas.height=260;
+      const context=canvas.getContext("2d");context.fillStyle="white";context.fillRect(0,0,1500,260);
+      context.fillStyle="black";context.font="60px Arial";context.fillText("Work after class",55,160);
+      return canvas.toDataURL().split(",")[1];
+    });
+    await work([fixture("schedule.png",Buffer.from(image,"base64"),"image/png")]);
+    await $(".recognized").fill(sentence);await p.getByText("Re-read corrected text").click();
+    await p.getByText("Re-read. Check all entries for this file again.").waitFor();
+    await $(".reserve-gap").selectOption("yes");await $(".no-class").selectOption("skip");
+    assert.equal(await $(".note-choice").inputValue(),"");
+    await $(".note-choice").selectOption("use");await confirm();
+    assert.deepEqual(await forms(student,await state()),reference);
+    console.log("PASS class timing · typing, paste, TXT, native PDF, DOCX paragraph/table, manual, corrected OCR, reconciliation, calendar, pending, layout and 24 editable downloads");
+  }
+  await relativeSchedules();
+  if(process.env.BTH_RELATIVE_ONLY){assert.deepEqual(errors,[]);return;}
   await uploads();
   await images();
   if(kit)for(const c of cases)await workflow(c);

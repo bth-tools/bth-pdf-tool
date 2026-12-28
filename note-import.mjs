@@ -18,7 +18,9 @@ const normalize = text => text.replace(/[’‘]/g,"'").replace(/[–—−]/g,"
   .replace(/(\d)\s+in the morning/gi,"$1 am").replace(/(\d)\s+in the (?:evening|afternoon)/gi,"$1 pm")
   .replace(/\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\s+(\d{1,2})\s*-\s*(\d{1,2}),?\s+(\d{4})\b/gi,"$1 $2, $4 through $1 $3, $4")
   .replace(/\bMWF\b/gi,"Mon Wed Fri").replace(/\bTTh\b/gi,"Tue Thu")
-  .replace(/\bM-F\b/g,"Mon-Fri").replace(/\s+/g," ").trim();
+  .replace(/\bM-F\b/gi,"Mon-Fri").replace(/\b(mon|tues?|wed|thurs?|fri|sat|sun)\.(?=\s*(?:-|through|to|thru|and|for|at|from|,|\d))/gi,"$1")
+  .replace(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[- ](hour|minute)\b/gi,"$1 $2")
+  .replace(/\s+/g," ").trim();
 
 function daysIn(text) {
   if (/\bweekdays?\b/i.test(text)) return [1,2,3,4,5];
@@ -50,21 +52,100 @@ function minute(raw) {
   return (ap ? +h%12+(/p/i.test(ap)?12:0) : +h)*60+(+m||0);
 }
 
+// Class timing is a modifier of a commitment. Keep clock times separate
+// from the duration tokens on either side of the class reference.
+function amounts(text) {
+  const words="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
+  const expanded=text.toLowerCase().replace(/\b(?:half (?:an? )?|a half[- ])(?:hour|hr)\b/g,"30 minutes")
+    .replace(/\b(?:a quarter of an hour|quarter hour)\b/g,"15 minutes")
+    .replace(/\b(thirty|forty|fifty|sixty|ninety)\b/g,w=>({thirty:30,forty:40,fifty:50,sixty:60,ninety:90})[w])
+    .replace(/\b(?:an?|one) (hour|hr)\b/g,"1 $1")
+    .replace(/\b[a-z]+\b/g,w=>words.includes(w)?String(words.indexOf(w)):w);
+  const found=[...expanded.matchAll(/\b(\d{1,5})\s*(hours?|hrs?|h|minutes?|mins?|m)\b(?:\s+(?:and\s+)?(\d{1,3})\s*(?:minutes?|mins?|m)\b)?/g)];
+  return found.map(m=>({
+    minutes:+m[1]*(m[2][0]==="h"?60:1)+Number(m[3]||0),
+    lead:expanded.slice(0,m.index).trimEnd(),tail:expanded.slice(m.index+m[0].length).trimStart()
+  }));
+}
+const reference=/\b(after|before)\s+(?:(?:my|the|our|school|very|first|last|earliest|latest|final|scheduled|fixed|morning|afternoon|online)\s+)*(?:class(?:es)?|lecture|meeting)\b/i;
+const noClass=/\b(?:no classes?|without (?:a )?class(?:es)?|don['’]t have class|class[- ]free|only work on days I have class)\b/i;
+function classTiming(text,times,issues) {
+  const ref=text.match(reference);
+  const before=ref[1].toLowerCase()==="before";
+  const which=/\b(first|earliest)\b/i.test(ref[0])?"first":/\b(last|latest|final)\b/i.test(ref[0])?"last":"";
+  if(!which)issues.push("Which class do you mean? Choose the first or last if you have more than one.");
+  const spans=amounts(text);
+  let delay=0,duration=null,endpoint=null;
+  for(const span of spans) {
+    const adjacent=/^(?:after|before)\b/.test(span.tail)||/^(?:later|earlier)\b/.test(span.tail);
+    const length=/\b(for|lasts?|lasting|is|duration of)$/.test(span.lead)||/^(?:to (?:get|go|drive|travel|commute)|shift\b)/.test(span.tail);
+    if(adjacent&&!length) {
+      if(spans.length===1&&!times.length&&!/\b(?:start|finish|end|begin|clock|pick|pickup|leave|commute|travel|drive)\w*\b/i.test(text)) {
+        issues.push("Does the commitment last "+span.minutes+" minutes or start that much later? Enter the length and the gap separately.");
+        delay=null;
+      } else if(/\b(?:commute|travel|drive)\s*$/.test(span.lead))duration=span.minutes;
+      else delay=span.minutes;
+    } else if(duration!==null)issues.push("Check which length applies to this shift.");
+    else duration=span.minutes;
+  }
+  if(times.length) {
+    endpoint=times[0];
+    if(times.length>1||duration||!/\b(until|till|to|from|ends? at|starts? at)\b/i.test(text))
+      issues.push("Check which time is fixed and which depends on your class.");
+    duration=null;
+  }
+  if(delay!==null&&duration==null&&endpoint==null)issues.push(before?"When does this start? Enter a length or start time.":"When are you free again? Enter a length or end time.");
+  if(/\b(?:about|around|roughly|approximately|usually|sometimes)\b/i.test(text))issues.push("Are these the hours you want to reserve?");
+  if(/\b(?:except|unless|either|or|sometimes)\b/i.test(text))issues.push("Check which dates and times this rule covers. Enter exceptions separately.");
+  return {before,which,delay,duration,endpoint,reserve:delay?(/\b(?:drive|travel|commute)\b/i.test(text)?true:null):false};
+}
+
+// A short follow-up can describe the same shift. Never join two timed jobs.
+function linkClauses(parts) {
+  const out=[];
+  for(const part of parts) {
+    const prev=out.at(-1);
+    if(prev && ((reference.test(prev)&&!/\b(?:until|till)\b/i.test(prev)&&
+        /^(?:I work(?: for)?|(?:my |the )?shift (?:is|lasts)|it lasts|for)\s+/i.test(part)&&
+        amounts(part).length===1&&!daysIn(part).length&&!reference.test(part)&&!part.match(clockRE)) ||
+        (job.test(prev)&&amounts(prev).length===1&&!reference.test(prev)&&
+        /^(?:I (?:start|finish|end)|(?:my |the )?shift (?:starts|ends)|starting|ending)/i.test(part)&&reference.test(part))))
+      out[out.length-1]+=" "+part;
+    else out.push(part);
+  }
+  return out;
+}
+
 export function parseNote(lines,W) {
+  if(lines.reduce((n,l)=>n+l.text.length,0)>60000)throw Error("Split this note into shorter files.");
   const items=[], names=new Set();
   let lastDays=[], lastKind, pending, section="";
   function propose(line,excerpt,extra) {
     if(items.length>=300)throw Error("Shorten the note.");
     items.push({place:line.place,excerpt:excerpt.slice(0,400),ocr:!!line.ocr,issues:[],...extra});
   }
-  for (const [i,line] of lines.entries()) {
+  // Join a wrapped duration or an adjacent follow-up paragraph only when
+  // both pieces refer to one shift. Retain uncertainty from either line.
+  const joined=[];
+  for(const line of lines){
+    if(line.text.length>5000)throw Error("Shorten long paragraphs.");
+    const last=joined.at(-1);
+    if(last&&!line.warning&&!last.warning&&!line.columns&&!last.columns&&last.text.length+line.text.length<5000&&
+      (linkClauses([last.text.trim(),line.text.trim()]).length===1||
+       (job.test(last.text)&&!reference.test(last.text)&&!/[.!?]$/.test(last.text.trim())&&reference.test(line.text)&&
+        !job.test(line.text)&&!other.some(([,pattern])=>pattern.test(line.text))))){
+      last.text+=" "+line.text;
+      last.place+=" + "+line.place;
+      last.ocr||=line.ocr;
+    }else joined.push({...line});
+  }
+  for (const [i,line] of joined.entries()) {
     const raw=line.text.trim();
     if (line.warning || !raw && line.ocr) {
       propose(line,raw,{kind:"other",label:"Other",issues:[line.warning||"Unreadable image. Transcribe it or enter details."]});
       continue;
     }
     if (!raw) continue;
-    if(raw.length>5000)throw Error("Shorten long paragraphs.");
     const named=raw.match(/^(?:student(?: name)?|name|employee)\s*[:\-]\s*(.+)$/i);
     if (named || i===0 && /^\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+){1,3}$/u.test(raw) &&
         !job.test(raw) && !daysIn(raw).length && !/study|family|childcare|schedule|note|time|appointment|commitment|unavailable|circumstance/i.test(raw)) {
@@ -80,15 +161,27 @@ export function parseNote(lines,W) {
     const normalized=normalize(raw);
     // Keep a table row's category next to its details, even across runs.
     const clauses=line.columns && /\bstudy\b/i.test(raw.split("\t")[0])?[normalized]:normalized.replace(/([ap]m)\.(?=\s+(?:and|to|until|through|commute|on|for|because)\b)/g,"$1").split(/(?<=[.!?])\s+|[•\n]|;\s*|,?\s+(?:and|but)\s+(?=(?:I |my |childcare|pickup|family|an? appointment|commut|work\b))/i);
-    for (let text of clauses) {
+    const linkedClauses=linkClauses(clauses);
+    for (let text of linkedClauses) {
       text=text.trim();
       if(!text)continue;
+      // Keep exceptions out of the series bounds. Let the student choose
+      // the affected schedule in the same review as the new rule.
+      const exception=text.match(/^(.+?)\s*,?\s+except (?:on )?(.+)$/i);
+      if(exception&&job.test(exception[1])&&reference.test(exception[1])&&exception[2].match(datesRE)){
+        const change=exception[2];
+        const justDate=!change.replace(datesRE,"").replace(/[.,\s]/g,"");
+        linkedClauses.push("Work "+change+(change.match(clockRE)?" instead":justDate?" off":" (check exception)"));
+        text=exception[1];
+      }
       const info=(kind="context")=>propose(line,text,{kind});
+      if (/\b(?:assignment|homework|coursework|class project|work on (?:my |a )?(?:paper|report|project|essay|classwork))\b/i.test(text)){info("course");continue;}
+      if (/\b(?:won't work|can't work|not going to work|won't be working|not scheduled to work|worked at my old|previously worked|\w+'s (?:hours|work|shift)|\w+ works|not work|cannot work|couldn't work|did not have a shift)\b/i.test(text)){info();continue;}
       if (/^it(?: is|\'s) only that\b/i.test(text) || /\b(?:used to|no longer|former|quit|stopped working|last year|previous job|don't work|do not work|not working|not scheduled|didn't work|did not work|no (?:work|job|shift|childcare|appointment)|cancelled|canceled|isn't a problem|stay the same|not a problem|never work)\b/i.test(text) ||
           /\b(?:my |our )?(?:sister|brother|partner|husband|wife|mother|father|roommate|friend|mom|dad)(?:'s)? (?:job|shift|work|has|is)/i.test(text) ||
           /\b(?:he|she|they) works?\b/i.test(text)) { info();continue; }
       const restriction=/can't study|cannot study|unavailable|not available|unable to study|can not study/i.test(text);
-      if (!restriction && /\b(?:study|studying|available|free|like to do|prefer)\b/i.test(text) && !/\b(?:class time|workshop)\b/i.test(text)) {
+      if (!restriction && /\b(?:study|studying|available|free(?! days? (?:I )?work)|like to do|prefer)\b/i.test(text) && !noClass.test(text)&& !/\b(?:class time|workshop)\b/i.test(text)) {
         info("study");continue;
       }
       let label=other.find(([,pattern])=>pattern.test(text))?.[0];
@@ -108,17 +201,21 @@ export function parseNote(lines,W) {
       const alternate=/every (?:other|second)|alternate|biweekly/i.test(text);
       const same=/same days?|those days?|go back|again/i.test(text);
       const mode=/\boff\b/i.test(text)?"off":/instead|replac|changed to/i.test(text)?"replace":/also|extra|additional shift/i.test(text)?"add":"";
-      if (!label && course.test(text)) { info("course");continue; }
+      const conditional=noClass.test(text)&&(job.test(text)||!!times.length);
+      if(/\b(?:get home|go home|get to work)\b/i.test(text)&&reference.test(text))label="Travel";
+      const linked=reference.test(text)&&(label||job.test(text)||job.test(context));
+      const uncertainClass=!linked&&!conditional&&job.test(text)&&course.test(text)&&!label;
+      if (!uncertainClass&&!linked && !conditional && !label && course.test(text)) { info("course");continue; }
       if (!days.length && same) days=lastDays;
       if (!days.length && !found.length && label && times.length && clauses.length>1 && text!==clauses[0] &&
           /\band\s+(?:childcare|pickup|family|commut)/i.test(normalized))days=lastDays;
-      let kind=label?"other":job.test(text)?"work":same||mode?lastKind:null;
+      let kind=label?"other":job.test(text)||conditional?"work":same||mode?lastKind:null;
       if(!kind && (days.length||dates.length||times.length)) {
         label=other.find(([,pattern])=>pattern.test(context))?.[0];
         kind=label?"other":job.test(context)?"work":null;
         if (!kind && /study/i.test(context)){info("study");continue;}
       }
-      if(!times.length && mode!=="off" && !/\b(?:evenings?|mornings?|afternoons?|night|might|unsure|\d+ to \d+)\b/i.test(text)) {
+      if(!uncertainClass&&!linked&&!conditional&&!times.length && mode!=="off" && !/\b(?:whenever|on call|evenings?|mornings?|afternoons?|night|might|unsure|\d+ to \d+)\b/i.test(text)) {
         if (dates.length && kind && /\b(?:both|shifts?)\b/i.test(text)) {
           pending={dates,kind,line,text};
           continue;
@@ -132,6 +229,7 @@ export function parseNote(lines,W) {
         dates=pending.dates;text=pending.text+" "+text;pending=null;
       }
       const issues=[];
+      if(uncertainClass)issues.push("Is this a shift or course activity? For a shift, check how the class affects its times.");
       if(/\b(?:maybe|sometimes|might|possibly|unsure|approx|about|or)\b/i.test(text) && times.length>2)
         issues.push("Are these separate blocks or alternatives?");
       if(!kind)issues.push("Is this work, another restriction or neither?");
@@ -139,7 +237,7 @@ export function parseNote(lines,W) {
       label ||= kind==="work"?"Work":"Other";
       const relative=/\b(?:this|next|last) (?:sun|mon|tue|wed|thu|fri|sat)|\b(?:tomorrow|today|yesterday)\b/i.test(text);
       if (invalid || relative && !dates.length) {issues.push("Enter the complete date and year.");days=[];}
-      if (/\b(?:might|maybe|tentative|probably|not sure|sometimes|depends|possibly|except)\b/i.test(text))
+      if (/\b(?:might|maybe|may (?:have|work|be)|could|possible|tentative|probably|not sure|sometimes|depends|possibly|except|if called)\b/i.test(text))
         issues.push("Does this restriction apply?");
       if (found.some(m=>/^\d{1,2}\//.test(m[0]))) issues.push("Check the month and day.");
       let from="",until="",anchor="";
@@ -158,6 +256,36 @@ export function parseNote(lines,W) {
           } else dates=W.range(...dates);
         }
       }
+      if(conditional){
+        const skip=/only work/i.test(text);
+        const fallback=skip?"skip":{startMin:times[0],endMin:times[1]};
+        const options=items.filter(p=>p.relative&&p.kind==="work"&&days.every(d=>p.days.includes(d)));
+        if(!issues.length&&options.length===1&&(skip||W.validBlock(fallback))&&
+            (!days.length||String(days)===String(options[0].days))&&!dates.length){
+          const parent=options[0];
+          if(parent.relative.fallback)parent.issues.push("Check which hours apply when there is no class.");
+          parent.relative.fallback=fallback;
+          parent.excerpt+=" "+text;parent.ocr||=!!line.ocr;
+          continue;
+        }
+        issues.push("Which job does this apply to? Choose a class-based schedule or add its shift hours first.");
+        propose(line,text,{kind:"work",label:"Work",days,dates,blocks:[],conditional:true,fallback,issues});
+        continue;
+      }
+      if(linked){
+        const relative=classTiming(text,times,issues);
+        if(dates.length){
+          days=[...new Set(dates.map(d=>W.local(d).getDay()))].sort();
+          from=[...dates].sort()[0];until=[...dates].sort().at(-1);
+          if(Date.parse(until)-Date.parse(from)>366*86400000||W.range(from,until).filter(d=>days.includes(W.local(d).getDay())).length!==dates.length)
+            issues.push("Check the repeat dates and exclude any extra days.");
+        }
+        if(!days.length)issues.push("Which days does this apply to?");
+        lastDays=days;lastKind=kind;
+        propose(line,text,{kind,label,days,dates:[],from,until,anchor,alternate,blocks:[],relative,issues});
+        continue;
+      }
+      if(/whenever|on call/i.test(text))issues.push("Enter each shift by date when you know the start and end times.");
       if(mode==="off"&&!dates.length)issues.push("Which specific date is off?");
       if(!days.length&&!dates.length)issues.push("Which days or dates?");
       const blocks=[];
@@ -180,7 +308,7 @@ export function parseNote(lines,W) {
   // Group repeated descriptions of one pattern, keeping separate time blocks.
   const grouped=[];
   for(const item of items) {
-    const match=item.days?.length && !item.issues.length && grouped.find(p=>
+    const match=!item.relative&&item.days?.length && !item.issues.length && grouped.find(p=>!p.relative&&
       p.kind===item.kind && p.label===item.label && String(p.days)===String(item.days) &&
       p.from===item.from && p.until===item.until && p.anchor===item.anchor && !p.issues.length && !p.mode && !item.mode);
     if(!match){grouped.push(item);continue;}
